@@ -37,7 +37,7 @@ Detectors are one way of implementing this mapping while keeping the
 properties we need.
 
 One detector yields one bit, blended into the output code. A hierarchy
-of detectors gives a code describing the significant activation regions
+of detectors gives a code describing significant activation regions
 of the whole code space. The depth of the hierarchy determines the saturation of the
 output code. The vector length is chosen so as to avoid oversaturation.
 

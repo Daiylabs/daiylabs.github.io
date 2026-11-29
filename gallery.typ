@@ -98,7 +98,7 @@ points, $d = 1764$.
   #photo("ru-layout-after-patch", label: "b", note: [after code replacement])
   #photo("ru-relayout-after-patch", label: "c", note: [re-layout, λ = 0.65])
   #photo("ru-layout-after-table-codes", label: "d", note: [table codes, λ = 0.65])
-  #photo("ru-relayout-after-patch", label: "e", note: [final result])
+  #photo("ru-layout-final", label: "e", note: [final result])
 ]
 
 = Histochemistry
