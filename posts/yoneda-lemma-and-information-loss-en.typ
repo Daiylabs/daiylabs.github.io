@@ -79,7 +79,7 @@ Informally, it is #link("https://www.reddit.com/r/math/comments/1eocg3d/whats_yo
 as follows:
 
 1. If you have _all possible_ shadows of an object, you can reconstruct the
-   shape of that object. Thus, identical shadows $=>$ identical shape.
+   shape of that object. Thus, identical shadow sets $=>$ identical shape.
 
 2. A mathematical object is determined (up to isomorphism) through its
    relations to other mathematical objects. "When I see a bird that walks like
