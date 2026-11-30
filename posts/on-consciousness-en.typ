@@ -37,7 +37,7 @@ the presence of memory. It is everywhere and nowhere in particular. Sense and me
 A computer is not silicon and transistors; first and foremost _it is an idea_, an informational construct. A machine that processes information according to certain
 principles. It does not matter whether it is implemented on top of silicon,
 hydraulics, or wooden balls rolling along shelves. What matters is the idea.
-Therefore, given enough time and matter, any neural network can be realized on
+Given enough time and matter, any neural network can be realized on
 any physical system capable of computation.
 
 The same story goes for consciousness. We _feel_ we have consciousness because we are looking from inside the simulation of our own consciousness.
