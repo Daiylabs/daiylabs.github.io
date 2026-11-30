@@ -134,6 +134,15 @@ The workflow pins Typst 0.15.1 and Calepin 0.0.63 to match the local
 toolchain. To deploy without changing the source, run the **Deploy to GitHub
 Pages** workflow manually from the Actions tab.
 
+## Media share
+
+Static media files are served from a Hetzner Storage Box at
+[https://media.daiylabs.com](https://media.daiylabs.com). The box is mounted
+at `/data` on `site-hel1-1`, and nginx publishes only `/data/media`; uploads
+are out-of-band via `rsync` or SFTP. See
+[`docs/media-share.md`](docs/media-share.md) for the architecture, upload
+commands, security notes, and operations runbook.
+
 ## Generated files
 
 `.calepin/`, `_calepin/`, `_site/`, and `.calepin-entry.*` are build artifacts
