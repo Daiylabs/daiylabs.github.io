@@ -37,7 +37,7 @@ It would be rather interesting if it turned out that they really do implement
 something resembling our differential combinatorial space.
 
 Let me remind what this is for. Imagine the shadow of a hand falling on a sheet
-from grid-lined notebook. And then the hand has started to move. Some grid cells will fall into shadow and grow darker; others, on the contrary, will lighten.
+of a grid-lined notebook. And then the hand has started to move. Some grid cells will fall into shadow and grow darker; others, on the contrary, will lighten.
 
 But here is the thing: if we list the grid cells that _simultaneously_ changed their state, this will bear the imprint of the object itself. What matters is precisely the consistency — along with the change.
 
