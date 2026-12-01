@@ -11,7 +11,7 @@
 
 We are an independent #link("team.html")[team of researchers] trying to approach machine learning, natural and artificial intelligence from a different angle. We have spent more than 10 years of our lives on it, so it better be something genuinely interesting. And boy it is!
 
-So far we have published #link("https://arxiv.org/abs/2508.00869")[our first paper] in 2025, with more to come. For awesome HD images of latent space and interactive examples, check out #link("gallery.html")[the gallery] and #link("playground.html")[the playground]. Also check out #link("blog.html")[our blog] where we drop observations and insights that we gathered along the way.
+So far we have published #link("https://arxiv.org/abs/2508.00869")[our first paper] in 2025, with more to come. For awesome HD images of latent space and interactive examples, check out #link("gallery.html")[the gallery] and #link("playground.html")[the playground]. Also check out #link("blog.html")[our blog] where we drop thoughts and insights that we made along the way.
 
 We are self funding our research, and now looking for ways to finally make it profitable. This site is one of the steps toward this goal.
 
@@ -34,7 +34,7 @@ Our goal is to create a memory system that would work similar to human memory an
 All combined, this would eventually help us achieve our practical goals —
 discrete transformer, and sustainable AGI.
 
-In the longer run our ultimate goal is to explain how the real brain works. Previously our group had contacts with Bekhtereva's Institute of the Human Brain, so our core ideas were evaluated in terms of biological viability.
+In the longer run our ultimate goal is to explain how the real brain works. Previously our group had contacts with Bekhtereva's Institute of the Human Brain, so our core ideas were evaluated in terms of neurophysiology.
 
 = Why?
 
@@ -43,4 +43,4 @@ purposes. Imagine, you need a voice assistant for your business that would answe
 
 At the same, time no one would expect such an assistant to be proficient in quantum physics, neuroscience or hacking, right? Right? Yet, that's exactly what happens now. Companies spend millions of dollars training super intelligence on all human knowledge only to let other companies put it behind a reception desk. Weird.
 
-By using our tech we'd be able to reduce the model's knowledge to the bare minimum, keeping the important parts and blocking or physically removing everything else that is not relevant, including copyrighted material, swear words, #strike[memes,] sensitive or otherwise inappropriate content.
+By using our tech we'd be able to reduce the model's knowledge to the bare minimum, keeping the important parts and blocking or physically removing everything else that is not relevant, including copyrighted material, swear words, #strike[memes], sensitive or otherwise inappropriate content.
