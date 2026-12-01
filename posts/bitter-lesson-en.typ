@@ -31,7 +31,7 @@ A quote from the original:
 ]
 
 The author's conclusions match ours. From the start, our goal was never
-benchmark-chasing but the ability to work with unreliable, contradictory, and
+benchmaxing but the ability to work with unreliable, contradictory, and
 noisy data — which, as always, are in short supply.
 
 It is obvious that no adult (let alone a child) has ever read as much text in
