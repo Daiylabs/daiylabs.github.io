@@ -640,7 +640,6 @@ class CodeMap {
     this.tilesTexture = this.uploadTiles(this.tilesBin, width, height);
     this.initComposite(width, height);
     tilesStage.loaded();
-    this.progressEl.classList.add("done");
     this.dirty = true;
 
     // Codes: enables click activation.
