@@ -1,0 +1,1764 @@
+// Code map viewer for the playground.
+//
+// A WebGL2 port of the nlp-ui CodeMap widget (iced + custom wgpu shaders).
+// The tile rendering matches the original tiles.wgsl; the activation pass
+// reproduces model::activate_into_cpu and the detector overlay reproduces
+// activate_detectors + draw_histogram, so the web viewer renders exactly
+// what the desktop application renders for the same data.
+
+const MAX_SELECTION = 16;
+const MIN_SCALING = 1.0;
+const MAX_SCALING = 50.0;
+const MIN_CIRCLE_PX = 14.0; // Hide circles whose effective screen radius is smaller
+
+// Wheel zoom: deltas are accumulated in "lines" units (one wheel notch is
+// about one line) and converted exponentially, 2^lines * WHEEL_ZOOM_PER_LINE.
+// 0.22 => ~1.16x per notch, so the full zoom range takes ~20 notches.
+const WHEEL_ZOOM_PER_LINE = 0.22;
+
+const VIEW_MODE_MIXED = 0;
+const VIEW_MODE_CODES = 1;
+const VIEW_MODE_ENERGIES = 2;
+
+// Must match nlp-ui code_map.rs layer_color
+const LAYER_COLORS = [
+  [128, 128, 128], // < 0.5
+  [255, 0, 0],     // >= 0.5
+  [255, 128, 0],   // >= 0.6
+  [0, 255, 0],     // >= 0.7
+  [0, 255, 255],   // >= 0.75
+  [0, 0, 255],     // >= 0.8
+  [255, 0, 255],   // >= 0.85
+];
+
+// Muted variants used for the always-on detector circles (detector_color_rgb)
+const DETECTOR_COLORS = [
+  [128, 128, 128],
+  [128, 0, 0],
+  [128, 64, 0],
+  [0, 128, 0],
+  [0, 128, 200],
+  [0, 0, 200],
+  [128, 0, 128],
+];
+
+function layerColorIndex(layer) {
+  if (layer >= 0.85) return 6;
+  if (layer >= 0.8) return 5;
+  if (layer >= 0.75) return 4;
+  if (layer >= 0.7) return 3;
+  if (layer >= 0.6) return 2;
+  if (layer >= 0.5) return 1;
+  return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Shaders
+// ---------------------------------------------------------------------------
+
+const VERT_FULLSCREEN = `#version 300 es
+void main() {
+  // Fullscreen triangle, same trick as tiles.wgsl vs_main
+  vec2 pos = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+// Activation pass: for every cell compute the activation of the selection and
+// write the composite tile texture (hue, saturation, activation * value) and
+// the raw activation value. Semantics follow model::activate_into_cpu.
+const FRAG_ACTIVATE = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp usampler2D;
+
+uniform usampler2D uCodes;
+uniform sampler2D uTiles;
+uniform uvec4 uSelection[${MAX_SELECTION}];
+uniform int uSelectionLen;
+uniform float uCutoff;
+uniform float uEnergyCutoff;
+
+layout(location = 0) out vec4 oComposite;
+layout(location = 1) out float oActivation;
+
+int popcount32(uint x) {
+  // Portable population count (GLSL ES bitCount is unavailable on some
+  // WebGL2 implementations).
+  uint v = x - ((x >> 1) & 0x55555555u);
+  v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u);
+  v = (v + (v >> 4)) & 0x0f0f0f0fu;
+  return int((v * 0x01010101u) >> 24);
+}
+
+int popcount4(uvec4 v) {
+  return popcount32(v.x) + popcount32(v.y) + popcount32(v.z) + popcount32(v.w);
+}
+
+void main() {
+  ivec2 cell = ivec2(gl_FragCoord.xy);
+  vec4 tile = texelFetch(uTiles, cell, 0);
+  float v = tile.b; // value holds energy / max_energy
+
+  float a = 0.0;
+  if (uSelectionLen > 0) {
+    uvec4 code = texelFetch(uCodes, cell, 0);
+    int nx = popcount4(code);
+    if (nx > 0 && v >= uEnergyCutoff) {
+      float best = 0.0;
+      for (int i = 0; i < uSelectionLen; ++i) {
+        uvec4 sel = uSelection[i];
+        int ny = popcount4(sel);
+        int s = popcount4(code & sel);
+        // bits::correlation: s / sqrt(nx * ny)
+        float sim = float(s) * inversesqrt(float(nx) * float(ny));
+        if (sim >= uCutoff) {
+          float act = sim * v;
+          if (act >= uEnergyCutoff && act > best) {
+            best = act;
+          }
+        }
+      }
+      a = best;
+    }
+  }
+
+  // With no selection the tiles are passed through with factor 1.0, matching
+  // render.rs make_color(hsv, 1.0) for the inactive map.
+  float factor = uSelectionLen == 0 ? 1.0 : a;
+  oComposite = vec4(tile.r, tile.g, factor * v, 0.0);
+  oActivation = a;
+}
+`;
+
+// Map pass: port of tiles.wgsl fs_main. Samples the composite texture.
+const FRAG_MAP = `#version 300 es
+precision highp float;
+
+uniform vec2 uViewportOffset;
+uniform vec2 uTranslation;
+uniform vec2 uTileSize;
+uniform float uScaling;
+uniform int uViewMode;
+uniform float uEnergyCutoff;
+uniform vec2 uCanvasSize;
+uniform sampler2D uTiles;
+
+out vec4 outColor;
+
+vec3 hsv2rgb(vec3 c) {
+  const vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+  vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+  return c.z * mix(K.xxx, clamp(p - K.xxx, vec3(0.0), vec3(1.0)), c.y);
+}
+
+void main() {
+  // gl_FragCoord is bottom-up, the original works top-down
+  vec2 screen = vec2(gl_FragCoord.x, uCanvasSize.y - gl_FragCoord.y);
+  vec2 pix = screen - uViewportOffset;
+  vec2 cell = (pix - uTranslation * uScaling) / uTileSize;
+  vec2 dim = vec2(textureSize(uTiles, 0));
+  if (any(lessThan(cell, vec2(0.0))) || any(greaterThanEqual(cell, dim))) {
+    // Checkerboard anchored to the SCREEN, not the map: pix goes negative
+    // around the centered map square, which corrupts the pattern.
+    uvec2 p = uvec2(screen / 16.0);
+    float c = float((p.x ^ p.y) & 1u);
+    outColor = vec4(vec3(c * 0.01), 1.0);
+    return;
+  }
+
+  vec3 hsv = texture(uTiles, cell / dim).rgb;
+
+  if (hsv.z == 0.0) {
+    outColor = vec4(vec3(0.0), 1.0);
+    return;
+  }
+
+  if (uViewMode == ${VIEW_MODE_ENERGIES}) {
+    hsv.y = 0.0;
+  } else if (uViewMode == ${VIEW_MODE_CODES}) {
+    hsv.z = 1.0;
+  }
+
+  if (hsv.z < uEnergyCutoff) {
+    outColor = vec4(vec3(0.0), 1.0);
+    return;
+  }
+
+  // The original converts to linear here (pow 2.2) because the wgpu target
+  // is sRGB-encoded. A WebGL canvas expects sRGB output, so the color goes
+  // out as computed: the net result is identical.
+  outColor = vec4(hsv2rgb(hsv), 1.0);
+}
+`;
+
+// Detector circles and activation arcs, one instanced quad per figure.
+// Instance layout (10 floats): cx, cy, radius, r, g, b, a, start, end, width
+// Angles are in radians, drawn counter-clockwise from `start` to `end`.
+const VERT_DETECTORS = `#version 300 es
+layout(location = 0) in vec2 aCorner;
+layout(location = 1) in vec2 iCenter;
+layout(location = 2) in float iRadius;
+layout(location = 3) in vec4 iColor;
+layout(location = 4) in vec2 iArc;   // start, end
+layout(location = 5) in float iWidth;
+
+uniform vec2 uTileSize;
+uniform vec2 uTranslation;
+uniform float uScaling;
+uniform vec2 uCanvasSize;
+uniform vec2 uViewportOffset;
+
+out vec2 vLocal;       // px offset from the circle center
+flat out float vRadiusPx;
+flat out vec4 vColor;
+flat out vec2 vArc;
+flat out float vWidth;
+
+void main() {
+  float radiusPx = iRadius * uTileSize.x;
+  float extentPx = radiusPx + iWidth;
+  vLocal = aCorner * extentPx;
+  vRadiusPx = radiusPx;
+  vColor = iColor;
+  vArc = iArc;
+  vWidth = iWidth;
+
+  vec2 world = iCenter + aCorner * extentPx / uTileSize.x;
+  vec2 pix = world * uTileSize + uTranslation * uScaling + uViewportOffset;
+  // Top-down pixel coordinates
+  vec2 clip = pix / uCanvasSize * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+}
+`;
+
+const FRAG_DETECTORS = `#version 300 es
+precision highp float;
+
+in vec2 vLocal;
+flat in float vRadiusPx;
+flat in vec4 vColor;
+flat in vec2 vArc;
+flat in float vWidth;
+
+out vec4 outColor;
+
+void main() {
+  float dist = length(vLocal);
+  float d = abs(dist - vRadiusPx);
+  float ring = 1.0 - smoothstep(vWidth * 0.5 - 0.75, vWidth * 0.5 + 0.75, d);
+  if (ring <= 0.0) {
+    discard;
+  }
+
+  // Arc mask: keep the counter-clockwise sweep from start to end
+  float span = vArc.y - vArc.x;
+  if (span < 6.283184) {
+    float angle = atan(vLocal.y, vLocal.x);
+    float rel = mod(angle - vArc.x, 6.283184);
+    if (rel > span) {
+      discard;
+    }
+  }
+
+  outColor = vec4(vColor.rgb, vColor.a * ring);
+}
+`;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+async function fetchWithProgress(url, onProgress, expectedSize) {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`${url}: ${response.status} ${response.statusText}`);
+  }
+
+  // The CDN serves pre-compressed variants, so Content-Length is the
+  // compressed size while the streamed body yields decompressed bytes.
+  // meta.json carries the true uncompressed sizes for the progress bar.
+  const total = expectedSize || Number(response.headers.get("Content-Length")) || 0;
+  const fraction = total ? (n) => Math.min(1, n / total) : () => 0;
+  if (!response.body) {
+    onProgress?.(1);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.length;
+    onProgress?.(fraction(received), received, total);
+  }
+  if (total && received !== total) {
+    throw new Error(`${url}: expected ${total} bytes, received ${received}`);
+  }
+
+  const result = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return result;
+}
+
+function compileShader(gl, type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(shader);
+    gl.deleteShader(shader);
+    throw new Error(`shader compile failed: ${log}`);
+  }
+  return shader;
+}
+
+function linkProgram(gl, vertexSource, fragmentSource) {
+  const program = gl.createProgram();
+  gl.attachShader(program, compileShader(gl, gl.VERTEX_SHADER, vertexSource));
+  gl.attachShader(program, compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(program);
+    gl.deleteProgram(program);
+    throw new Error(`program link failed: ${log}`);
+  }
+  return program;
+}
+
+class Uniforms {
+  constructor(gl, program) {
+    this.gl = gl;
+    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
+    this.map = new Map();
+    for (let i = 0; i < count; ++i) {
+      const info = gl.getActiveUniform(program, i);
+      // Strip the [0] suffix from arrays
+      const name = info.name.replace(/\[0\]$/, "");
+      this.map.set(name, gl.getUniformLocation(program, info.name));
+    }
+  }
+
+  loc(name) {
+    return this.map.get(name);
+  }
+}
+
+function concatFloat32(dst, offset, values) {
+  dst.set(values, offset);
+  return offset + values.length;
+}
+
+// ---------------------------------------------------------------------------
+// Viewer
+// ---------------------------------------------------------------------------
+
+export function initCodeMap(container) {
+  const viewer = new CodeMap(container);
+  viewer.start();
+  // Debug/testing hook
+  window.__codemap = viewer;
+  return viewer;
+}
+
+class CodeMap {
+  constructor(container) {
+    this.container = container;
+    // The CDN base is the production location; a data-base attribute on the
+    // container overrides it (local testing).
+    this.baseUrl =
+      container.dataset.base || "https://media.daiylabs.com/playground/morph-ru/";
+
+    // Transform: translation in unscaled pixels, scaling in [MIN, MAX].
+    // Formulas are identical to nlp-ui CodeMap::State.
+    this.transform = { translation: { x: 0, y: 0 }, scaling: 1.0 };
+    this.viewMode = VIEW_MODE_MIXED;
+    this.energyCutoff = 0.24;
+    this.detectorsOpacity = 0.3;
+    this.detectorsMinFill = 0.45;
+    this.detectorsMinLayer = 0.5;
+    this.detectorsMaxLayer = 1.0;
+
+    this.meta = null;
+    this.tilesBin = null; // raw RGBA8 bytes, used for CPU-side energy lookups
+    this.codes = null; // Uint32Array, 4 words per cell
+    this.labels = null; // { blob, offsets, entryIds, grid }
+    this.detectors = null;
+
+    this.selection = []; // Array of Uint32Array(4)
+    this.activationDirty = false;
+    this.detectorActivation = null; // arcs: Float32Array instance data
+    this.histogram = null;
+    this.activatedCount = 0;
+
+    this.dirty = true; // GL scene needs re-render
+    this.interaction = null;
+    this.zoomFrame = { x: 0, y: 0 };
+    this.hover = null; // { x, y, cell, energy, label }
+    this.cursor = null; // device px
+
+    this.wheelDebt = 0;
+    this.wheelAnchor = null;
+
+    this.running = false;
+  }
+
+  start() {
+    // The container must be sized (70% width, square) before the intro
+    // mounts, otherwise the absolutely positioned intro covers the page.
+    this.container.classList.add("codemap");
+    this.buildIntro();
+  }
+
+  // Intro state: show the static map figure with an Open button; the heavy
+  // data files are fetched from the CDN only once the user asks for them.
+  buildIntro() {
+    const intro = document.createElement("div");
+    intro.className = "codemap-intro";
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "codemap-open";
+    button.textContent = "Open";
+    button.addEventListener(
+      "click",
+      () => {
+        intro.remove();
+        this.buildDom();
+        this.initGl();
+        this.bindEvents();
+        this.running = true;
+        requestAnimationFrame(this.frame.bind(this));
+        this.load().catch((error) => this.showError(error));
+      },
+      { once: true },
+    );
+
+    intro.append(button);
+    this.container.append(intro);
+  }
+
+  buildDom() {
+    this.container.classList.add("codemap");
+
+    this.glCanvas = document.createElement("canvas");
+    this.overlayCanvas = document.createElement("canvas");
+    this.overlayCanvas.className = "codemap-overlay";
+    this.container.append(this.glCanvas, this.overlayCanvas);
+
+    // Controls
+    const controls = document.createElement("div");
+    controls.className = "codemap-controls";
+    controls.innerHTML = `
+      <div class="codemap-handle">Controls</div>
+      <label>Mode
+        <select>
+          <option value="0" selected>Mixed</option>
+          <option value="1">Codes</option>
+          <option value="2">Energies</option>
+        </select>
+      </label>
+      <label>Cutoff <input type="range" min="0" max="0.6" step="0.01" value="0.24"></label>
+      <label>Detectors <input type="range" min="0" max="1" step="0.05" value="${this.detectorsOpacity}"></label>
+      <button type="button">Clear selection</button>
+      <button type="button">Fullscreen</button>
+    `;
+    const [modeSelect, cutoffInput, opacityInput, clearButton, fullscreenButton] =
+      controls.querySelectorAll("select, input, button");
+    modeSelect.addEventListener("change", () => {
+      this.viewMode = Number(modeSelect.value);
+      this.dirty = true;
+    });
+    cutoffInput.addEventListener("input", () => {
+      this.energyCutoff = Number(cutoffInput.value);
+      this.activationDirty = true;
+      this.dirty = true;
+    });
+    opacityInput.addEventListener("input", () => {
+      this.detectorsOpacity = Number(opacityInput.value);
+      this.dirty = true;
+    });
+    clearButton.addEventListener("click", () => this.setSelection([]));
+    fullscreenButton.addEventListener("click", () => this.toggleFullscreen());
+
+    // Esc already exits the native fullscreen; keep the label in sync.
+    document.addEventListener("fullscreenchange", () => {
+      fullscreenButton.textContent = document.fullscreenElement
+        ? "Exit fullscreen"
+        : "Fullscreen";
+    });
+    document.addEventListener("keydown", (event) => {
+      if (
+        event.key === "Escape" &&
+        document.fullscreenElement === this.container
+      ) {
+        document.exitFullscreen();
+      }
+    });
+    this.container.append(controls);
+    this.makeDraggable(controls, controls.querySelector(".codemap-handle"));
+
+    // Selection status
+    this.selectionEl = document.createElement("div");
+    this.selectionEl.className = "codemap-selection";
+    this.selectionEl.style.display = "none";
+    this.container.append(this.selectionEl);
+
+    // Histogram panel
+    const histogramPanel = document.createElement("div");
+    histogramPanel.className = "codemap-histogram";
+    histogramPanel.innerHTML = `
+      <div class="codemap-handle">Output code</div>
+      <canvas></canvas>
+    `;
+    histogramPanel.style.display = "none";
+    this.histogramPanel = histogramPanel;
+    this.histogramCanvas = histogramPanel.querySelector("canvas");
+    this.container.append(histogramPanel);
+    this.makeDraggable(histogramPanel, histogramPanel.querySelector(".codemap-handle"));
+
+    // Progress
+    this.progressEl = document.createElement("div");
+    this.progressEl.className = "codemap-progress";
+    this.progressEl.innerHTML = `
+      <div>Loading code map…</div>
+      <div class="codemap-progress-track"><div class="codemap-progress-bar"></div></div>
+      <div class="codemap-stages"></div>
+    `;
+    this.progressBar = this.progressEl.querySelector(".codemap-progress-bar");
+    this.progressText = this.progressEl.querySelector("div");
+    this.stagesEl = this.progressEl.querySelector(".codemap-stages");
+    this.container.append(this.progressEl);
+  }
+
+  toggleFullscreen() {
+    if (document.fullscreenElement === this.container) {
+      document.exitFullscreen();
+    } else {
+      this.container.requestFullscreen();
+    }
+  }
+
+  // Drag a floating panel by its handle bar.
+  makeDraggable(panel, handle) {
+    if (!handle) return;
+    handle.style.cursor = "grab";
+    handle.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const containerRect = this.container.getBoundingClientRect();
+      const panelRect = panel.getBoundingClientRect();
+
+      // Switch to explicit left/top so the panel can move freely
+      panel.style.left = `${panelRect.left - containerRect.left}px`;
+      panel.style.top = `${panelRect.top - containerRect.top}px`;
+      panel.style.right = "auto";
+
+      const offX = event.clientX - panelRect.left;
+      const offY = event.clientY - panelRect.top;
+      handle.setPointerCapture(event.pointerId);
+      handle.style.cursor = "grabbing";
+
+      const move = (e) => {
+        const x = e.clientX - containerRect.left - offX;
+        const y = e.clientY - containerRect.top - offY;
+        panel.style.left = `${Math.max(0, Math.min(x, containerRect.width - panel.offsetWidth))}px`;
+        panel.style.top = `${Math.max(0, Math.min(y, containerRect.height - panel.offsetHeight))}px`;
+      };
+      const up = () => {
+        handle.style.cursor = "grab";
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+    });
+  }
+
+  showError(error) {
+    console.error(error);
+    const el = document.createElement("div");
+    el.className = "codemap-error";
+    el.textContent = `Failed to load the code map: ${error.message ?? error}`;
+    this.container.append(el);
+    this.progressEl.remove();
+  }
+
+  stage(name) {
+    let el = this.stagesEl.querySelector(`[data-stage="${name}"]`);
+    if (!el) {
+      el = document.createElement("span");
+      el.className = "stage";
+      el.dataset.stage = name;
+      el.textContent = name;
+      this.stagesEl.append(el);
+    }
+    return {
+      active: () => {
+        el.classList.add("active");
+        this.progressText.textContent = `Loading ${name}…`;
+      },
+      progress: (fraction) => {
+        this.progressBar.style.width = `${Math.round(fraction * 100)}%`;
+      },
+      loaded: () => {
+        el.classList.remove("active");
+        el.classList.add("loaded");
+        this.progressBar.style.width = "0%";
+      },
+    };
+  }
+
+  async load() {
+    const base = this.baseUrl;
+
+    const metaStage = this.stage("map");
+    metaStage.active();
+    const metaResponse = await fetch(`${base}meta.json`);
+    this.meta = await metaResponse.json();
+    const { width, height } = this.meta;
+    this.energyCutoff = this.meta.energy_cutoff;
+    this.detectorsMinFill = this.meta.detectors_min_fill;
+    this.detectorsMinLayer = this.meta.detectors_min_layer;
+    this.detectorsMaxLayer = this.meta.detectors_max_layer;
+    metaStage.loaded();
+
+    // Tiles: the map becomes visible and navigable here.
+    const sizes = this.meta.sizes ?? {};
+    const tilesStage = this.stage("tiles");
+    tilesStage.active();
+    this.tilesBin = await fetchWithProgress(
+      `${base}tiles.bin`, (f) => tilesStage.progress(f), sizes["tiles.bin"],
+    );
+    this.tilesTexture = this.uploadTiles(this.tilesBin, width, height);
+    this.initComposite(width, height);
+    tilesStage.loaded();
+    this.progressEl.classList.add("done");
+    this.dirty = true;
+
+    // Codes: enables click activation.
+    const codesStage = this.stage("activation");
+    codesStage.active();
+    const codesBin = await fetchWithProgress(
+      `${base}codes.bin`, (f) => codesStage.progress(f), sizes["codes.bin"],
+    );
+    this.codes = new Uint32Array(codesBin.buffer, codesBin.byteOffset, codesBin.byteLength / 4);
+    this.codesTexture = this.uploadCodes(this.codes, width, height);
+    codesStage.loaded();
+
+    // Detectors: circles and arcs.
+    const detectorsStage = this.stage("detectors");
+    detectorsStage.active();
+    const detectorsBin = await fetchWithProgress(
+      `${base}detectors.bin`,
+      (f) => detectorsStage.progress(f),
+      sizes["detectors.bin"],
+    );
+    this.detectors = this.parseDetectors(detectorsBin);
+    this.buildDetectorIndex();
+    detectorsStage.loaded();
+    this.dirty = true;
+
+    // Labels: hover text.
+    const labelsStage = this.stage("labels");
+    labelsStage.active();
+    const labelsBin = await fetchWithProgress(
+      `${base}labels.bin`, (f) => labelsStage.progress(f), sizes["labels.bin"],
+    );
+    this.labels = this.parseLabels(labelsBin);
+    labelsStage.loaded();
+
+    this.progressEl.remove();
+  }
+
+  // -------------------------------------------------------------------------
+  // WebGL
+  // -------------------------------------------------------------------------
+
+  initGl() {
+    const gl = this.glCanvas.getContext("webgl2", {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: false,
+      powerPreference: "high-performance",
+    });
+    if (!gl) {
+      throw new Error("WebGL2 is not available in this browser");
+    }
+    this.gl = gl;
+
+    const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    const required = this.meta?.width ?? 0;
+    if (required > maxTextureSize) {
+      throw new Error(
+        `map width ${required} exceeds the maximum texture size ${maxTextureSize}`,
+      );
+    }
+
+    this.programActivate = linkProgram(gl, VERT_FULLSCREEN, FRAG_ACTIVATE);
+    this.uniformsActivate = new Uniforms(gl, this.programActivate);
+    this.programMap = linkProgram(gl, VERT_FULLSCREEN, FRAG_MAP);
+    this.uniformsMap = new Uniforms(gl, this.programMap);
+    this.programDetectors = linkProgram(gl, VERT_DETECTORS, FRAG_DETECTORS);
+    this.uniformsDetectors = new Uniforms(gl, this.programDetectors);
+
+    // Fullscreen triangle needs no VAO input, but detectors do.
+    this.quadVao = gl.createVertexArray();
+    this.detectorVao = gl.createVertexArray();
+    gl.bindVertexArray(this.detectorVao);
+
+    // Shared quad corners: two triangles covering the full quad
+    // (-1,-1) (1,-1) (1,1)  +  (-1,-1) (1,1) (-1,1)
+    const corners = new Float32Array([
+      -1, -1,  1, -1,  1, 1,
+      -1, -1,  1, 1,  -1, 1,
+    ]);
+    const cornerBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(0, 0);
+
+    // Instance buffer: 10 floats per figure, filled per frame
+    this.instanceCapacity = 1024;
+    this.instanceData = new Float32Array(this.instanceCapacity * 10);
+    this.instanceBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, this.instanceData.byteLength, gl.DYNAMIC_DRAW);
+
+    const stride = 40;
+    const layout = [
+      [1, 2, 0],  // iCenter
+      [2, 1, 8],  // iRadius
+      [3, 4, 12], // iColor
+      [4, 2, 28], // iArc
+      [5, 1, 36], // iWidth
+    ];
+    for (const [location, size, offset] of layout) {
+      gl.enableVertexAttribArray(location);
+      gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset);
+      gl.vertexAttribDivisor(location, 1);
+    }
+    gl.bindVertexArray(null);
+
+    // Selection uniform array storage
+    this.selectionUniform = new Uint32Array(MAX_SELECTION * 4);
+  }
+
+  initComposite(width, height) {
+    const gl = this.gl;
+
+    this.compositeTexture = this.createTexture(width, height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
+    this.activationTexture = this.createTexture(width, height, gl.R8, gl.RED, gl.UNSIGNED_BYTE);
+
+    this.activationFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.activationFbo);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.compositeTexture, 0);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.activationTexture, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    this.activationReadback = new Uint8Array(width * height);
+    this.compositeDirty = true;
+  }
+
+  createTexture(width, height, internalFormat, format, type) {
+    const gl = this.gl;
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, format, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
+  }
+
+  uploadTiles(bytes, width, height) {
+    const gl = this.gl;
+    const texture = this.createTexture(width, height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    return texture;
+  }
+
+  uploadCodes(words, width, height) {
+    const gl = this.gl;
+    // One RGBA32UI texel per cell holds the 4 u32 words of a 128-bit code.
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(
+      gl.TEXTURE_2D, 0, gl.RGBA32UI, width, height, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, words,
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
+  }
+
+  resize() {
+    const rect = this.container.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.round(rect.width * dpr));
+    const height = Math.max(1, Math.round(rect.height * dpr));
+    if (this.glCanvas.width !== width || this.glCanvas.height !== height) {
+      this.glCanvas.width = width;
+      this.glCanvas.height = height;
+      this.overlayCanvas.width = width;
+      this.overlayCanvas.height = height;
+      this.dirty = true;
+    }
+    this.cssWidth = rect.width;
+    this.cssHeight = rect.height;
+
+    // Center the (square) map in the viewport: the offset of the map square
+    // inside the canvas. Zero for a square container.
+    const size = Math.min(width, height);
+    this.mapOffset = {
+      x: Math.round((width - size) / 2),
+      y: Math.round((height - size) / 2),
+    };
+    this.sizeHistogramCanvas(dpr);
+  }
+
+  // Size the histogram panel canvas to the panel's inner width.
+  sizeHistogramCanvas(dpr) {
+    if (!this.histogramPanel || this.histogramPanel.style.display === "none") return;
+    // The panel is content-sized; give it an explicit width first to break
+    // the circular dependency between the panel and canvas sizes.
+    const maxWidth = Math.min(Math.round(this.container.clientWidth * 0.45), 560);
+    this.histogramPanel.style.width = `${maxWidth}px`;
+    const canvas = this.histogramCanvas;
+    const cssWidth = Math.max(160, this.histogramPanel.clientWidth - 20);
+    const cssHeight = 150;
+    if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
+      canvas.width = Math.round(cssWidth * dpr);
+      canvas.height = Math.round(cssHeight * dpr);
+      canvas.style.width = `${cssWidth}px`;
+      canvas.style.height = `${cssHeight}px`;
+    }
+  }
+
+  tileSize() {
+    // Identical to code_map.rs: scaling * size / dim, per axis
+    const size = Math.min(this.glCanvas.width, this.glCanvas.height);
+    return [
+      (this.transform.scaling * size) / this.meta.width,
+      (this.transform.scaling * size) / this.meta.height,
+    ];
+  }
+
+  // -------------------------------------------------------------------------
+  // Render loop
+  // -------------------------------------------------------------------------
+
+  frame() {
+    if (!this.running) return;
+    requestAnimationFrame(this.frame.bind(this));
+    this.resize();
+
+    if (this.wheelDebt !== 0 && this.meta) {
+      const lines = Math.max(-6, Math.min(6, this.wheelDebt));
+      this.wheelDebt = 0;
+      this.applyWheelZoom(lines, this.wheelAnchor ?? {
+        x: this.glCanvas.width / 2,
+        y: this.glCanvas.height / 2,
+      });
+    }
+
+    if (this.compositeDirty && this.tilesTexture) {
+      this.renderActivation();
+      this.compositeDirty = false;
+      this.dirty = true;
+    }
+
+    if (this.histogram) {
+      this.drawHistogramPanel();
+    }
+
+    if (this.dirty && this.tilesTexture) {
+      this.renderMap();
+      this.renderDetectors();
+      this.dirty = false;
+    }
+
+    this.drawOverlay();
+  }
+
+  renderActivation() {
+    const gl = this.gl;
+    const { width, height } = this.meta;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.activationFbo);
+    gl.viewport(0, 0, width, height);
+    gl.disable(gl.BLEND);
+
+    // Selection uniform
+    const len = Math.min(this.selection.length, MAX_SELECTION);
+    for (let i = 0; i < len; ++i) {
+      this.selectionUniform.set(this.selection[i], i * 4);
+    }
+
+    gl.useProgram(this.programActivate);
+    const u = this.uniformsActivate;
+    gl.uniform1i(u.loc("uSelectionLen"), len);
+    gl.uniform4uiv(u.loc("uSelection"), this.selectionUniform);
+    gl.uniform1f(u.loc("uCutoff"), this.meta.cutoff);
+    gl.uniform1f(u.loc("uEnergyCutoff"), this.energyCutoff);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tilesTexture);
+    gl.uniform1i(u.loc("uTiles"), 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.codesTexture);
+    gl.uniform1i(u.loc("uCodes"), 1);
+
+    gl.bindVertexArray(this.quadVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // Read back activation values for the CPU-side detector pass
+    gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.readPixels(0, 0, width, height, gl.RED, gl.UNSIGNED_BYTE, this.activationReadback);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readBuffer(gl.BACK);
+    gl.activeTexture(gl.TEXTURE0);
+
+    if (len > 0 && this.detectors) {
+      this.computeDetectorActivation();
+    } else {
+      this.detectorActivation = null;
+      this.histogram = null;
+      this.activatedCount = 0;
+    }
+  }
+
+  renderMap() {
+    const gl = this.gl;
+    const [tileWidth, tileHeight] = this.tileSize();
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.glCanvas.width, this.glCanvas.height);
+    gl.disable(gl.BLEND);
+
+    gl.useProgram(this.programMap);
+    const u = this.uniformsMap;
+    const offset = this.mapOffset ?? { x: 0, y: 0 };
+    gl.uniform2f(u.loc("uViewportOffset"), offset.x, offset.y);
+    gl.uniform2f(u.loc("uTranslation"), this.transform.translation.x, this.transform.translation.y);
+    gl.uniform2f(u.loc("uTileSize"), tileWidth, tileHeight);
+    gl.uniform1f(u.loc("uScaling"), this.transform.scaling);
+    gl.uniform1i(u.loc("uViewMode"), this.viewMode);
+    gl.uniform1f(u.loc("uEnergyCutoff"), this.energyCutoff);
+    gl.uniform2f(u.loc("uCanvasSize"), this.glCanvas.width, this.glCanvas.height);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.compositeTexture);
+    gl.uniform1i(u.loc("uTiles"), 0);
+
+    gl.bindVertexArray(this.quadVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  renderDetectors() {
+    if (!this.detectors) return;
+    const gl = this.gl;
+    const [tileWidth, tileHeight] = this.tileSize();
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    gl.useProgram(this.programDetectors);
+    const u = this.uniformsDetectors;
+    const offset = this.mapOffset ?? { x: 0, y: 0 };
+    gl.uniform2f(u.loc("uViewportOffset"), offset.x, offset.y);
+    gl.uniform2f(u.loc("uTileSize"), tileWidth, tileHeight);
+    gl.uniform2f(u.loc("uTranslation"), this.transform.translation.x, this.transform.translation.y);
+    gl.uniform1f(u.loc("uScaling"), this.transform.scaling);
+    gl.uniform2f(u.loc("uCanvasSize"), this.glCanvas.width, this.glCanvas.height);
+
+    // Base circles
+    if (this.detectorsOpacity > 0) {
+      const count = this.gatherDetectors();
+      if (count > 0) {
+        this.drawInstances(count);
+      }
+    }
+
+    // Activation arcs
+    if (this.detectorActivation && this.detectorActivation.length > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.detectorActivation);
+      gl.bindVertexArray(this.detectorVao);
+      gl.drawArraysInstanced(
+        gl.TRIANGLES, 0, 6, this.detectorActivation.length / 10,
+      );
+    }
+
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+  }
+
+  drawInstances(count) {
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.instanceData, 0, count * 10);
+    gl.bindVertexArray(this.detectorVao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+  }
+
+  // Collect circles visible in the viewport into the instance buffer.
+  // A circle is drawn only when its effective screen radius is at least
+  // MIN_CIRCLE_PX: when zoomed out only the large high-layer receptors pass,
+  // on deep zoom the small blue-violet detectors appear.
+  gatherDetectors() {
+    const d = this.detectors;
+    if (!d) return 0;
+    const [tileWidth, tileHeight] = this.tileSize();
+    const { translation, scaling } = this.transform;
+    const canvasWidth = this.glCanvas.width;
+    const canvasHeight = this.glCanvas.height;
+
+    // Viewport in tile coordinates (matches the shader mapping, including
+    // the centered map square offset)
+    const off = this.mapOffset ?? { x: 0, y: 0 };
+    const cell0x = ((0 - off.x) - translation.x * scaling) / tileWidth;
+    const cell0y = ((0 - off.y) - translation.y * scaling) / tileHeight;
+    const cell1x = ((canvasWidth - off.x) - translation.x * scaling) / tileWidth;
+    const cell1y = ((canvasHeight - off.y) - translation.y * scaling) / tileHeight;
+
+    const opacity = this.detectorsOpacity;
+
+    let count = 0;
+    const capacity = this.instanceCapacity;
+    const data = this.instanceData;
+    const cx = d.cx, cy = d.cy, radius = d.radius, layer = d.layer;
+
+    for (let i = 0; i < d.count; ++i) {
+      const l = layer[i];
+      if (l < this.detectorsMinLayer || l > this.detectorsMaxLayer) continue;
+
+      const r = radius[i];
+      if (r * tileWidth < MIN_CIRCLE_PX) continue;
+
+      const x = cx[i], y = cy[i];
+      if (x + r < cell0x || x - r > cell1x || y + r < cell0y || y - r > cell1y) continue;
+
+      const colorIndex = layerColorIndex(l);
+      if (count === capacity) {
+        this.growInstances();
+      }
+      let o = count * 10;
+      data[o++] = x;
+      data[o++] = y;
+      data[o++] = r;
+      const base = DETECTOR_COLORS[colorIndex];
+      data[o++] = base[0] / 255;
+      data[o++] = base[1] / 255;
+      data[o++] = base[2] / 255;
+      data[o++] = opacity;
+      data[o++] = 0;
+      data[o++] = Math.PI * 2;
+      data[o++] = 1;
+      count += 1;
+    }
+
+    return count;
+  }
+
+  growInstances() {
+    this.instanceCapacity *= 2;
+    const data = new Float32Array(this.instanceCapacity * 10);
+    data.set(this.instanceData);
+    this.instanceData = data;
+    this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.instanceBuffer);
+    this.gl.bufferData(this.gl.ARRAY_BUFFER, data.byteLength, this.gl.DYNAMIC_DRAW);
+  }
+
+  // -------------------------------------------------------------------------
+  // Detector index (uniform grid, replaces the desktop R-tree)
+  // -------------------------------------------------------------------------
+
+  parseDetectors(buffer) {
+    const recordSize = 56;
+    const count = Math.floor(buffer.byteLength / recordSize);
+    const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+
+    const cx = new Float32Array(count);
+    const cy = new Float32Array(count);
+    const radius = new Float32Array(count);
+    const fill = new Uint32Array(count);
+    const energy = new Float32Array(count);
+    const layer = new Float32Array(count);
+    const tz = new Uint16Array(count); // mask.trailing_zeros for the histogram
+
+    for (let i = 0; i < count; ++i) {
+      const o = i * recordSize;
+      cy[i] = view.getFloat32(o, true);
+      cx[i] = view.getFloat32(o + 4, true);
+      radius[i] = view.getFloat32(o + 8, true);
+      fill[i] = view.getUint32(o + 12, true);
+      energy[i] = view.getFloat32(o + 16, true);
+      layer[i] = view.getFloat32(o + 20, true);
+      // Mask: 4 x u64 little-endian; trailing zero bit index
+      let trailing = 256;
+      for (let w = 0; w < 8; ++w) {
+        const word = view.getUint32(o + 24 + w * 4, true);
+        if (word !== 0) {
+          trailing = w * 32 + countTrailingZeros32(word);
+          break;
+        }
+      }
+      tz[i] = trailing === 256 ? 0 : trailing;
+    }
+
+    return { count, cx, cy, radius, fill, energy, layer, tz };
+  }
+
+  // Uniform grid over detector AABBs: a tile queries the detectors whose
+  // receptive circle covers it.
+  buildDetectorIndex() {
+    const d = this.detectors;
+    const cellSize = 16;
+    const gridWidth = Math.ceil(this.meta.width / cellSize) + 1;
+    const gridHeight = Math.ceil(this.meta.height / cellSize) + 1;
+    const bucketCount = gridWidth * gridHeight;
+    const buckets = new Array(bucketCount);
+
+    for (let i = 0; i < d.count; ++i) {
+      const r = d.radius[i];
+      const x0 = Math.max(0, Math.floor((d.cx[i] - r) / cellSize));
+      const x1 = Math.min(gridWidth - 1, Math.floor((d.cx[i] + r) / cellSize));
+      const y0 = Math.max(0, Math.floor((d.cy[i] - r) / cellSize));
+      const y1 = Math.min(gridHeight - 1, Math.floor((d.cy[i] + r) / cellSize));
+      for (let y = y0; y <= y1; ++y) {
+        for (let x = x0; x <= x1; ++x) {
+          const bucket = y * gridWidth + x;
+          (buckets[bucket] ??= []).push(i);
+        }
+      }
+    }
+
+    // Flatten into typed arrays for fast queries
+    let total = 0;
+    for (const bucket of buckets) total += bucket?.length ?? 0;
+    const offsets = new Uint32Array(bucketCount + 1);
+    for (let i = 0; i < bucketCount; ++i) {
+      offsets[i + 1] = offsets[i] + (buckets[i]?.length ?? 0);
+    }
+    const items = new Uint32Array(total);
+    let cursor = 0;
+    for (let i = 0; i < bucketCount; ++i) {
+      for (const index of buckets[i] ?? []) items[cursor++] = index;
+    }
+
+    this.detectorIndex = { cellSize, gridWidth, gridHeight, offsets, items };
+  }
+
+  detectorsAt(cellX, cellY) {
+    const index = this.detectorIndex;
+    if (!index) return [];
+    const gridX = Math.floor(cellX / index.cellSize);
+    const gridY = Math.floor(cellY / index.cellSize);
+    if (gridX < 0 || gridY < 0 || gridX >= index.gridWidth || gridY >= index.gridHeight) {
+      return [];
+    }
+    const bucket = gridY * index.gridWidth + gridX;
+    return index.items.subarray(index.offsets[bucket], index.offsets[bucket + 1]);
+  }
+
+  // -------------------------------------------------------------------------
+  // Detector activation (CPU port of model::activate_detectors)
+  // -------------------------------------------------------------------------
+
+  computeDetectorActivation() {
+    const { width, height } = this.meta;
+    const activation = this.activationReadback;
+    const tiles = this.tilesBin;
+    const d = this.detectors;
+    const maxEnergy = this.meta.max_energy;
+    const minFill = this.detectorsMinFill;
+    const minLayer = this.detectorsMinLayer;
+    const maxLayer = this.detectorsMaxLayer;
+
+    // note: receptor energy was exported pre-divided? No: receptor.energy is
+    // the raw sum of tile energies inside the circle, so accumulate raw
+    // activation values: activation = a_byte / 255 (already similarity*v).
+    const energyAcc = new Float64Array(d.count);
+    const fillAcc = new Uint32Array(d.count);
+
+    const byteCutoff = Math.max(1, Math.round(this.energyCutoff * 255));
+    for (let y = 0; y < height; ++y) {
+      const row = y * width * 4;
+      for (let x = 0; x < width; ++x) {
+        const a = activation[y * width + x];
+        if (a < byteCutoff) continue;
+
+        const aFloat = a / 255;
+        // Reverse of activation = similarity * energy / max_energy:
+        const v = tiles[row + x * 4 + 2] / 255;
+        const similarity = (aFloat * maxEnergy) / (v * maxEnergy);
+
+        for (const detector of this.detectorsAt(x, y)) {
+          if (d.layer[detector] > similarity) continue;
+          if (d.layer[detector] < minLayer || d.layer[detector] > maxLayer) continue;
+          // The grid index is AABB-based; verify the tile is really inside
+          // the receptive circle (matches rstar contains_point).
+          const ddx = y - d.cy[detector];
+          const ddy = x - d.cx[detector];
+          const r = d.radius[detector];
+          if (ddx * ddx + ddy * ddy > r * r) continue;
+          energyAcc[detector] += aFloat;
+          fillAcc[detector] += 1;
+        }
+      }
+    }
+
+    // Collect ratios and the per-slot histogram
+    const histogram = new Array(256).fill(null).map(() => ({ ratio: 0, layer: 0 }));
+    const arcs = [];
+    for (let i = 0; i < d.count; ++i) {
+      if (energyAcc[i] === 0) continue;
+      // Raw ratio, unclamped, exactly like the desktop (histogram slots can
+      // exceed 1); the drawn arc angle is clamped at upload time.
+      const ratio = energyAcc[i] / d.energy[i];
+      const slot = d.tz[i];
+      if (ratio > histogram[slot].ratio) {
+        histogram[slot].ratio = ratio;
+        histogram[slot].layer = d.layer[i];
+      }
+      if (ratio >= minFill) {
+        arcs.push(i, ratio);
+      }
+    }
+
+    this.detectorActivationData = arcs;
+    this.histogram = histogram;
+    this.uploadArcs(arcs);
+  }
+
+  uploadArcs(arcs) {
+    const d = this.detectors;
+    const count = arcs.length / 2;
+    this.activatedCount = count;
+    const data = new Float32Array(count * 10);
+    let o = 0;
+    for (let i = 0; i < count; ++i) {
+      const detector = arcs[i * 2];
+      const ratio = arcs[i * 2 + 1];
+      const color = LAYER_COLORS[layerColorIndex(d.layer[detector])];
+      data[o++] = d.cx[detector];
+      data[o++] = d.cy[detector];
+      data[o++] = d.radius[detector];
+      data[o++] = color[0] / 255;
+      data[o++] = color[1] / 255;
+      data[o++] = color[2] / 255;
+      data[o++] = 1.0;
+      data[o++] = -Math.PI / 2;
+      // Progress arc from 12 o'clock clockwise; full circle = 100%.
+      data[o++] = -Math.PI / 2 + Math.PI * 2 * Math.min(ratio, 1.0);
+      data[o++] = 2.0;
+    }
+    if (data.length > this.instanceCapacity * 10) {
+      while (this.instanceCapacity * 10 < data.length) this.growInstances();
+    }
+    this.detectorActivation = data;
+    this.dirty = true;
+  }
+
+  // -------------------------------------------------------------------------
+  // Labels
+  // -------------------------------------------------------------------------
+
+  parseLabels(buffer) {
+    const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+    let pos = 0;
+    const readVarint = () => {
+      let result = 0, shift = 0;
+      for (;;) {
+        const byte = view.getUint8(pos++);
+        result |= (byte & 0x7f) << shift;
+        if ((byte & 0x80) === 0) return result >>> 0;
+        shift += 7;
+      }
+    };
+
+    const stringCount = readVarint();
+    // Strings stay in the raw buffer; offsets allow lazy UTF-8 decoding.
+    const starts = new Uint32Array(stringCount);
+    const ends = new Uint32Array(stringCount);
+    const decoder = new TextDecoder();
+    for (let i = 0; i < stringCount; ++i) {
+      const length = readVarint();
+      starts[i] = pos; // content starts right after the length byte
+      pos += length;
+      ends[i] = pos;
+    }
+    const blob = buffer.subarray(0, pos); // only the table part
+
+    const entryCount = readVarint();
+    const entryIds = new Uint32Array(entryCount);
+    for (let i = 0; i < entryCount; ++i) entryIds[i] = readVarint();
+
+    const { width, height } = this.meta;
+    const grid = new Uint32Array(width * height);
+    for (let i = 0; i < grid.length; ++i) grid[i] = readVarint();
+
+    return {
+      blob,
+      starts,
+      ends,
+      entryIds,
+      grid,
+      decode: (stringId) => {
+        if (stringId === 0 || stringId >= starts.length) return null;
+        return decoder.decode(blob.subarray(starts[stringId], ends[stringId]));
+      },
+    };
+  }
+
+  labelAt(x, y) {
+    if (!this.labels) return null;
+    const entryIndex = this.labels.grid[y * this.meta.width + x];
+    if (entryIndex === 0 || entryIndex >= this.labels.entryIds.length) return null;
+    return this.labels.decode(this.labels.entryIds[entryIndex]);
+  }
+
+  codeAt(x, y) {
+    if (!this.codes) return null;
+    const offset = (y * this.meta.width + x) * 4;
+    const code = new Uint32Array(4);
+    code.set(this.codes.subarray(offset, offset + 4));
+    return code;
+  }
+
+  setSelection(selection) {
+    this.selection = selection.slice(-MAX_SELECTION);
+    this.selectionDirty();
+  }
+
+  pushSelection(code) {
+    this.selection.push(code);
+    if (this.selection.length > MAX_SELECTION) this.selection.shift();
+    this.selectionDirty();
+  }
+
+  selectionDirty() {
+    this.compositeDirty = true;
+    this.updateSelectionUi();
+  }
+
+  updateSelectionUi() {
+    if (this.selection.length === 0) {
+      this.selectionEl.style.display = "none";
+      return;
+    }
+    this.selectionEl.style.display = "";
+    this.selectionEl.textContent = `Selected: ${this.selection.length}`;
+  }
+
+  // -------------------------------------------------------------------------
+  // Overlay (2D canvas): histogram, hover, zoom frame
+  // -------------------------------------------------------------------------
+
+  drawOverlay() {
+    const canvas = this.overlayCanvas;
+    const ctx = canvas.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (this.interaction === "zoom-frame" || this.zoomFrameActive()) {
+      this.drawZoomFrame(ctx);
+    }
+
+    this.drawHover(ctx);
+  }
+
+  zoomFrameActive() {
+    return this.interaction === "zoom-frame";
+  }
+
+  drawZoomFrame(ctx) {
+    const start = this.zoomFrameStart;
+    const frame = this.zoomFrame;
+    if (!start) return;
+
+    const css = this.deviceToCss(1);
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([10, 5]);
+    ctx.strokeRect(start.x / css, start.y / css, frame.x / css, frame.y / css);
+    ctx.setLineDash([]);
+
+    const [tileWidth, tileHeight] = this.tileSize();
+    const frameTilesX = Math.abs(frame.x) / tileWidth;
+    const frameTilesY = Math.abs(frame.y) / tileHeight;
+
+    ctx.fillStyle = "#fff";
+    ctx.font = "13px system-ui, sans-serif";
+    const cornerX = (start.x + frame.x) / css;
+    const cornerY = (start.y + frame.y) / css;
+    ctx.fillText(
+      `${frameTilesX.toFixed(1)} × ${frameTilesY.toFixed(1)}`, cornerX + 4, cornerY - 8,
+    );
+    ctx.fillText(`${(frameTilesX * frameTilesY).toFixed(1)}`, cornerX + 4, cornerY + 8);
+  }
+
+  deviceToCss() {
+    // device px -> css px factor
+    return window.devicePixelRatio || 1;
+  }
+
+  // Port of code_map.rs draw_histogram, rendered into its own panel and
+  // scaled to fit the panel width.
+  drawHistogramPanel() {
+    if (!this.histogram) {
+      this.histogramPanel.style.display = "none";
+      return;
+    }
+    if (this.histogramPanel.style.display === "none") {
+      this.histogramPanel.style.display = "";
+      this.sizeHistogramCanvas(window.devicePixelRatio || 1);
+    }
+
+    const canvas = this.histogramCanvas;
+    const ctx = canvas.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const histogram = this.histogram;
+    const len = histogram.length;
+
+    const sorted = histogram
+      .map((slot) => slot.ratio)
+      .sort((a, b) => b - a);
+    const fillLimit = sorted[72] ?? 0; // embedding_max_saturation
+
+    const cssWidth = canvas.width / dpr;
+    const cssHeight = canvas.height / dpr;
+    const labelsWidth = 64;
+    const x0 = 8;
+    const slotWidth = (cssWidth - labelsWidth - x0 * 2) / len;
+    const barWidth = Math.max(1, slotWidth * 0.85);
+
+    const top = 14;
+    const barMax = cssHeight - top - 34; // room for the presence strip
+    const baseline = top + barMax;
+
+    // baseline
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x0, baseline);
+    ctx.lineTo(x0 + len * slotWidth, baseline);
+    ctx.stroke();
+
+    // min fill cutoff
+    ctx.strokeStyle = "rgb(100, 100, 100)";
+    ctx.beginPath();
+    ctx.moveTo(x0, baseline - this.detectorsMinFill * barMax);
+    ctx.lineTo(x0 + len * slotWidth, baseline - this.detectorsMinFill * barMax);
+    ctx.stroke();
+
+    // fill limit
+    ctx.strokeStyle = "rgb(0, 128, 0)";
+    ctx.beginPath();
+    ctx.moveTo(x0, baseline - fillLimit * barMax);
+    ctx.lineTo(x0 + len * slotWidth, baseline - fillLimit * barMax);
+    ctx.stroke();
+
+    let bitCount = 0;
+    for (let index = 0; index < len; ++index) {
+      const slot = len - 1 - index; // histogram.iter().rev()
+      const value = Math.min(histogram[slot].ratio, 1);
+      const barHeight = Math.max(1, Math.floor(value * barMax));
+
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(x0 + index * slotWidth, baseline - barHeight, barWidth, barHeight);
+
+      if (histogram[slot].ratio > Math.max(fillLimit, this.detectorsMinFill)) {
+        bitCount += 1;
+        const color = LAYER_COLORS[layerColorIndex(histogram[slot].layer)];
+        ctx.fillStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
+        ctx.fillRect(x0 + index * slotWidth, baseline + 5, barWidth, 9);
+      }
+    }
+
+    // labels
+    ctx.fillStyle = "#fff";
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.fillText(`${bitCount}/${this.activatedCount}`, cssWidth - labelsWidth + 6, baseline - 4);
+    ctx.fillStyle = "rgb(0, 128, 0)";
+    ctx.fillText(
+      fillLimit.toFixed(2), cssWidth - labelsWidth + 6, baseline - this.detectorsMinFill * barMax + 4,
+    );
+  }
+
+  drawHover(ctx) {
+    const css = 1 / this.deviceToCss();
+
+    if (this.hoverLabel && this.hoverCell) {
+      const width = this.cssWidth;
+      const height = this.cssHeight;
+      ctx.fillStyle = "rgba(77, 77, 77, 0.7)";
+      ctx.fillRect(0, height - 25, width, 25);
+      ctx.fillStyle = "#fff";
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.fillText(this.hoverLabel, 5, height - 9);
+    }
+
+    if (this.hoverEnergy != null && this.cursor) {
+      ctx.fillStyle = "#fff";
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.fillText(this.hoverEnergy.toFixed(2), this.cursor.x * css + 10, this.cursor.y * css + 16);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Interaction: port of CodeMap::update()
+  // -------------------------------------------------------------------------
+
+  bindEvents() {
+    const canvas = this.glCanvas;
+    canvas.addEventListener("pointerdown", (e) => this.onPointerDown(e));
+    canvas.addEventListener("pointermove", (e) => this.onPointerMove(e));
+    canvas.addEventListener("pointerup", (e) => this.onPointerUp(e));
+    canvas.addEventListener("wheel", (e) => this.onWheel(e), { passive: false });
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("pointerleave", () => {
+      this.cursor = null;
+      this.hoverLabel = null;
+      this.hoverEnergy = null;
+    });
+    canvas.style.cursor = "crosshair";
+  }
+
+  eventPoint(event) {
+    const rect = this.glCanvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    return {
+      x: (event.clientX - rect.left) * dpr,
+      y: (event.clientY - rect.top) * dpr,
+    };
+  }
+
+  onPointerDown(event) {
+    if (!this.meta) return;
+    if (event.button === 1) event.preventDefault();
+    this.glCanvas.setPointerCapture(event.pointerId);
+    const point = this.eventPoint(event);
+
+    if (event.button === 0) {
+      this.interaction = "left-pressed";
+      this.pressPosition = point;
+      this.zoomFrame = { x: 0, y: 0 };
+    } else if (event.button === 1) {
+      this.transform.translation = { x: 0, y: 0 };
+      this.transform.scaling = 1.0;
+      this.dirty = true;
+    } else if (event.button === 2) {
+      this.interaction = "right-pressed";
+      this.pressPosition = point;
+      this.panTranslation = { ...this.transform.translation };
+    }
+  }
+
+  onPointerMove(event) {
+    if (!this.meta) return;
+    const cursor = this.eventPoint(event);
+    this.cursor = cursor;
+
+    switch (this.interaction) {
+      case "left-pressed": {
+        if (distance(cursor, this.pressPosition) > 5) {
+          this.interaction = "zoom-frame";
+          this.zoomFrameStart = this.pressPosition;
+          this.zoomFrame = { x: 0, y: 0 };
+        }
+        break;
+      }
+
+      case "zoom-frame": {
+        this.zoomFrame = {
+          x: cursor.x - this.zoomFrameStart.x,
+          y: cursor.y - this.zoomFrameStart.y,
+        };
+        break;
+      }
+
+      case "right-pressed": {
+        this.interaction = "panning";
+        break;
+      }
+
+      case "panning": {
+        const scaling = this.transform.scaling;
+        this.transform.translation = {
+          x: this.panTranslation.x + (cursor.x - this.pressPosition.x) / scaling,
+          y: this.panTranslation.y + (cursor.y - this.pressPosition.y) / scaling,
+        };
+        this.dirty = true;
+        break;
+      }
+
+      default: {
+        this.updateHover(cursor);
+        return;
+      }
+    }
+  }
+
+  onPointerUp(event) {
+    if (!this.meta) return;
+    const cursor = this.eventPoint(event);
+
+    if (event.button === 2) {
+      if (this.interaction === "right-pressed") {
+        // A right click without panning clears the selection
+        this.setSelection([]);
+      }
+      this.interaction = null;
+      return;
+    }
+
+    if (event.button === 0) {
+      if (this.interaction === "zoom-frame") {
+        this.applyZoomFrame();
+      } else if (this.interaction === "left-pressed") {
+        this.selectTile(cursor);
+      }
+      this.interaction = null;
+    }
+  }
+
+  onWheel(event) {
+    if (!this.meta) return;
+    event.preventDefault();
+
+    // Normalize the delta to iced's ScrollDelta::Lines units and accumulate
+    // it; the zoom is applied once per frame in frame(), so devices that
+    // emit many events per detent (smooth wheels, trackpads) behave the
+    // same as a classic detent-per-event mouse.
+    const lines =
+      event.deltaMode === 0 ? -event.deltaY / 100 :
+      event.deltaMode === 1 ? -event.deltaY / 3 :
+      -event.deltaY / 100;
+    this.wheelDebt += lines;
+    // Anchor in map px (the map square is centered in the viewport)
+    const offset = this.mapOffset ?? { x: 0, y: 0 };
+    const point = this.eventPoint(event);
+    this.wheelAnchor = { x: point.x - offset.x, y: point.y - offset.y };
+  }
+
+  applyWheelZoom(lines, cursor) {
+    const oldScaling = this.transform.scaling;
+    const newScaling = Math.min(
+      Math.max(oldScaling * Math.pow(2, lines * WHEEL_ZOOM_PER_LINE), MIN_SCALING),
+      MAX_SCALING,
+    );
+    if (newScaling === oldScaling) return;
+    this.transform.scaling = newScaling;
+
+    // Keep the cell under the cursor anchored (identical to the desktop:
+    // translation -= cursor * (new - old) / (new * old))
+    this.transform.translation = {
+      x: this.transform.translation.x - cursor.x / oldScaling + cursor.x / newScaling,
+      y: this.transform.translation.y - cursor.y / oldScaling + cursor.y / newScaling,
+    };
+
+    this.dirty = true;
+  }
+
+  applyZoomFrame() {
+    const start = this.zoomFrameStart;
+    const frame = this.zoomFrame;
+    let adjusted = { ...start };
+    if (frame.x < 0) adjusted.x -= Math.abs(frame.x);
+    if (frame.y < 0) adjusted.y -= Math.abs(frame.y);
+
+    // Convert to map px: the map square is centered in the viewport
+    const offset = this.mapOffset ?? { x: 0, y: 0 };
+    adjusted = { x: adjusted.x - offset.x, y: adjusted.y - offset.y };
+
+    const scaling = this.transform.scaling;
+
+    this.transform.translation = {
+      x: this.transform.translation.x - adjusted.x / scaling,
+      y: this.transform.translation.y - adjusted.y / scaling,
+    };
+    // Zoom so the frame fits the square map region (bounds in the desktop)
+    const mapSize = Math.min(this.glCanvas.width, this.glCanvas.height);
+    this.transform.scaling = scaling * Math.min(
+      mapSize / Math.abs(frame.x),
+      mapSize / Math.abs(frame.y),
+    );
+    this.transform.scaling = Math.min(Math.max(this.transform.scaling, MIN_SCALING), MAX_SCALING);
+
+    this.dirty = true;
+  }
+
+  selectTile(cursor) {
+    const cell = this.pickCell(cursor);
+    if (!cell) return;
+    const code = this.codeAt(cell.x, cell.y);
+    if (!code || (code[0] === 0 && code[1] === 0 && code[2] === 0 && code[3] === 0)) return;
+    this.pushSelection(code);
+  }
+
+  pickCell(cursor) {
+    // cursor is in device px; convert to map px (the map square is centered)
+    const offset = this.mapOffset ?? { x: 0, y: 0 };
+    const px = cursor.x - offset.x;
+    const py = cursor.y - offset.y;
+    const [tileWidth, tileHeight] = this.tileSize();
+    const { translation, scaling } = this.transform;
+    const x = Math.trunc((px - translation.x * scaling) / tileWidth);
+    const y = Math.trunc((py - translation.y * scaling) / tileHeight);
+    if (x < 0 || y < 0 || x >= this.meta.width || y >= this.meta.height) return null;
+    return { x, y };
+  }
+
+  updateHover(cursor) {
+    const cell = this.pickCell(cursor);
+    if (!cell) {
+      this.hoverLabel = null;
+      this.hoverEnergy = null;
+      return;
+    }
+
+    // Base energy of the tile (activation readback applies on top when active)
+    const v = this.tilesBin[(cell.y * this.meta.width + cell.x) * 4 + 2];
+    if (v === 0) {
+      this.hoverLabel = null;
+      this.hoverEnergy = null;
+      return;
+    }
+
+    this.hoverCell = cell;
+    this.hoverLabel = this.labelAt(cell.x, cell.y) ?? null;
+    this.hoverEnergy = this.selection.length > 0 && this.activationReadback
+      ? this.activationReadback[cell.y * this.meta.width + cell.x] / 255
+      : v / 255;
+  }
+}
+
+function distance(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function countTrailingZeros32(value) {
+  return value === 0 ? 32 : 31 - Math.clz32(value & -value);
+}

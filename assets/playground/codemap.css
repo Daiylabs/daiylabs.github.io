@@ -1,0 +1,280 @@
+/* Code map viewer for the playground page. */
+
+.codemap {
+  position: relative;
+  width: 70%;
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  background: #0b0b0d;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  touch-action: none;
+}
+
+/* Fullscreen: fill the screen; the map square stays at the top-left,
+   like the desktop application. */
+.codemap:fullscreen {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.codemap > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Intro state: static figure + Open button, before any data loading. */
+.codemap-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0b0d;
+  overflow: hidden;
+}
+
+.codemap-intro::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("thumbnail.jpg") center / cover no-repeat;
+  opacity: 0.9;
+}
+
+.codemap-intro::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgba(11, 11, 13, 0.35), rgba(11, 11, 13, 0.75));
+}
+
+.codemap-open {
+  position: relative;
+  z-index: 2;
+  font-size: 0.95rem;
+  padding: 0.7rem 1.4rem;
+  border-radius: 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(23, 23, 27, 0.9);
+  color: #fff;
+  cursor: pointer;
+}
+
+.codemap-open:hover {
+  background: rgba(74, 158, 218, 0.85);
+}
+
+/* Text/figure overlay on top of the GL canvases. */
+.codemap-overlay {
+  pointer-events: none;
+}
+
+/* Floating panels (controls, histogram). */
+.codemap-controls,
+.codemap-histogram {
+  position: absolute;
+  z-index: 2;
+  background: rgba(23, 23, 27, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.4rem;
+  padding: 0 0.6rem 0.6rem;
+  color: #eee;
+  font-size: 0.78rem;
+}
+
+.codemap-controls {
+  top: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-width: 14rem;
+}
+
+.codemap-histogram {
+  top: 0.5rem;
+  right: 0.5rem;
+  max-width: none;
+  touch-action: none;
+}
+
+.codemap-histogram canvas {
+  display: block;
+  width: 100%;
+}
+
+/* Drag handle of a floating panel. */
+.codemap-handle {
+  margin: 0 -0.6rem 0.4rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: #999;
+  background: rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.4rem 0.4rem 0 0;
+  user-select: none;
+  touch-action: none;
+}
+
+.codemap-controls label,
+.codemap-controls select,
+.codemap-controls button {
+  color: #eee;
+}
+
+.codemap-controls select {
+  background: #17171b;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.codemap-controls label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  white-space: nowrap;
+}
+
+.codemap-controls input[type="range"] {
+  width: 7rem;
+  height: auto;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  --codemap-range-height: 0.2rem;
+}
+
+.codemap-controls input[type="range"]::-webkit-slider-runnable-track {
+  height: var(--codemap-range-height);
+  background: rgba(255, 255, 255, 0.35);
+  border: none;
+  border-radius: calc(var(--codemap-range-height) / 2);
+}
+
+.codemap-controls input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-top: calc((var(--codemap-range-height) - 0.85rem) / 2);
+  border: none;
+  border-radius: 50%;
+  background: #8b8ba3;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+.codemap-controls input[type="range"]::-moz-range-track {
+  height: var(--codemap-range-height);
+  background: rgba(255, 255, 255, 0.35);
+  border: none;
+  border-radius: calc(var(--codemap-range-height) / 2);
+}
+
+.codemap-controls input[type="range"]::-moz-range-thumb {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: none;
+  border-radius: 50%;
+  background: #8b8ba3;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+.codemap-controls select,
+.codemap-controls button {
+  font-size: 0.78rem;
+  padding: 0.1rem 0.4rem;
+  margin: 0;
+}
+
+/* Selection status, bottom-right. */
+.codemap-selection {
+  position: absolute;
+  bottom: 0.5rem;
+  right: 0.5rem;
+  z-index: 2;
+  background: rgba(23, 23, 27, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.4rem;
+  padding: 0.35rem 0.6rem;
+  color: #eee;
+  font-size: 0.78rem;
+}
+
+/* Loading progress, centered. */
+.codemap-progress {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  color: #eee;
+  font-size: 0.85rem;
+  background: rgba(11, 11, 13, 0.85);
+  transition: opacity 0.4s;
+}
+
+.codemap-progress.done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.codemap-progress-track {
+  width: min(24rem, 80%);
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+
+.codemap-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: #4a9eda;
+  transition: width 0.15s;
+}
+
+/* Loading stage ticks. */
+.codemap-stages {
+  display: flex;
+  gap: 0.8rem;
+  font-size: 0.72rem;
+  color: #999;
+}
+
+.codemap-stages .stage {
+  opacity: 0.35;
+}
+
+.codemap-stages .stage.active {
+  opacity: 1;
+  color: #4a9eda;
+}
+
+.codemap-stages .stage.loaded {
+  opacity: 1;
+  color: #7fc97f;
+}
+
+.codemap-error {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #f66;
+  padding: 1rem;
+  text-align: center;
+}
