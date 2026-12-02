@@ -18,6 +18,23 @@
   display: none;
 }
 
+.mx-blog__play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 0.45rem;
+  border-radius: 999px;
+  width: 1.15rem;
+  height: 1.15rem;
+  background: var(--mx-crimson);
+  color: white;
+  vertical-align: -0.15em;
+}
+
+.mx-blog__play svg {
+  fill: currentColor;
+}
+
 .mx-blog__lang {
   display: inline-block;
   margin-left: 0.5rem;

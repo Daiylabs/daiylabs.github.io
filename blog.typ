@@ -13,6 +13,15 @@
 
 #let _lang(page) = _meta(page, "lang", default: "en")
 
+#let _media(page) = _meta(page, "media", default: none)
+
+// Play icon shown before the title of audio posts in the listing.
+#let _play-icon = html.elem("span", attrs: (class: "mx-blog__play", "aria-label": "audio"))[
+  #html.elem("svg", attrs: (viewBox: "0 0 24 24", width: "14", height: "14"))[
+    #html.elem("path", attrs: (d: "M8 5v14l11-7z"))
+  ]
+]
+
 #let _months = (
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -132,7 +141,7 @@
             #_date-display(date)
           ])
           cells.push([
-            #link(page.href)[#page.title]
+            #link(page.href)[#page.title]#if _media(page) == "audio" [#_play-icon ]
             #html.elem("span", attrs: (
               class: "mx-blog__lang",
               "data-lang": lang,
