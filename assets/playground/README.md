@@ -3,47 +3,64 @@
 The viewer (`codemap.js` + `codemap.css`) is loaded by the playground page
 (`playground.typ` embeds a `#codemap-app` container; the theme's
 `js/playground.js` bootstraps it, the same pattern as the vendored
-PhotoSwipe).
+PhotoSwipe). Until the user clicks *Open interactive map*, the widget shows
+the static figure (`thumbnail.jpg`, generated from the gallery's
+`ru-layout-final.png`); the data files are then fetched from the CDN.
 
-## Data files
+## CDN layout
 
-`data/` is **git-ignored**: the binaries are produced by the export CLI in
-the `grad` workspace and uploaded to the CDN instead.
+Data lives at `https://media.daiylabs.com/playground/morph-ru/`:
 
-Export (from `~/work/grad`):
+| file            | raw    | gzip   |
+|-----------------|--------|--------|
+| meta.json       | 429 B  | –      |
+| tiles.bin       | 12 MB  | 7.6 MB |
+| codes.bin       | 50 MB  | 25 MB  |
+| detectors.bin   | 10 MB  | 3.6 MB |
+| labels.bin      | 104 MB | 26 MB  |
+
+`meta.json` carries the uncompressed sizes (`sizes`) used as the progress
+bar total: the CDN serves the pre-compressed `.gz` variants, so
+`Content-Length` is the compressed size, not what the browser decompresses.
+
+## Exporting a new version
+
+From the `grad` workspace:
 
     cargo build -p codemap-export --release
     ./target/release/codemap-export \
         ~/work/data/data-new-codes-5frag \
-        ~/work/daiylabs.com/assets/playground/data/5frag \
-        --name 5frag
+        ~/work/daiylabs.com/assets/playground/data/morph-ru \
+        --name morph-ru
+    cd ~/work/daiylabs.com/assets/playground/data/morph-ru
+    gzip -k -9 *.bin
 
-This writes `meta.json`, `tiles.bin`, `codes.bin`, `detectors.bin`,
-`labels.bin` (see `meta.json` for dims/settings).
+## Uploading to the CDN
 
-Gzip copies are produced alongside (`gzip -k -9`), transfer sizes for the
-1764x1764 / n=3,037,878 map:
+Only the `.gz` variants and `meta.json` are served. The `.bin` files stay
+local for testing. See `docs/media-share.md` for the full runbook.
 
-| file          | raw    | gzip   |
-|---------------|--------|--------|
-| tiles.bin     | 12 MB  | 7.6 MB |
-| codes.bin     | 50 MB  | 25 MB  |
-| detectors.bin | 10 MB  | 3.6 MB |
-| labels.bin    | 104 MB | 26 MB  |
+    rsync -rtv --no-owner --no-group \
+      --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
+      ./*.gz ./meta.json \
+      root@5.222.11.226:/data/media/playground/morph-ru/
 
-## CDN upload
+nginx on `site-hel1-1` serves them with:
 
-Upload the `.gz` variants with `Content-Encoding: gzip` metadata (or upload
-the plain files and let the CDN compress). The viewer fetches plain paths
-(`tiles.bin`, …) and the browser transparently decompresses, so no viewer
-changes are needed either way.
+- `gzip_static on` — a request for `tiles.bin` transparently serves
+  `tiles.bin.gz` (note: `try_files` in this location would defeat it, since
+  it checks the uncompressed name and 404s first);
+- `Access-Control-Allow-Origin *` — the page on `daiylabs.com` fetches
+  cross-origin; media elements such as `<audio>` do not need this, `fetch()`
+  does;
+- `Cache-Control: public, max-age=31536000, immutable` for `/playground/`.
 
-While the data lives locally, `calepin compile` copies `data/` into
-`_site/assets/` (the `[static] include = ["assets/**"]` rule), which keeps
-local preview working. Before deploying, either keep the data in sync on the
-CDN under the same path (`assets/playground/data/<name>/…`) and drop the
-local copies, or change the `data-base` attribute in `playground.typ` to the
-CDN URL.
+## Data files vs the repository
+
+`data/` is **git-ignored**. While working locally, `calepin compile` copies
+`data/` into `_site/assets/` (the `[static] include = ["assets/**"]` rule),
+which keeps local preview working, but the committed page points at the CDN
+(`data-base` in `playground.typ`).
 
 ## Loading stages
 
@@ -57,3 +74,8 @@ The viewer loads in stages and shows a progress bar:
 
 A missing optional stage degrades gracefully (e.g. no labels yet → hover
 shows only the energy readout).
+
+## Cache versioning
+
+Because responses are immutable, publish new data under a new directory
+(`morph-ru-v2`) and update `data-base` in `playground.typ`.

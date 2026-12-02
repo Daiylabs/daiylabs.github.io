@@ -24,7 +24,7 @@ structure and brightness encodes local energy.
 #html.elem("div", attrs: (
   id: "codemap-app",
   class: "codemap-app",
-  "data-base": "assets/playground/data/5frag/",
+  "data-base": "https://media.daiylabs.com/playground/morph-ru/",
 ))
 
 The viewer is a WebGL2 port of the desktop application used to build the map,

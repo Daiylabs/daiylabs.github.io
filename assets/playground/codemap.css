@@ -29,6 +29,60 @@
   display: block;
 }
 
+/* Intro state: static figure + Open button, before any data loading. */
+.codemap-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0b0d;
+  overflow: hidden;
+}
+
+.codemap-intro::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("thumbnail.jpg") center / cover no-repeat;
+  opacity: 0.9;
+}
+
+.codemap-intro::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgba(11, 11, 13, 0.35), rgba(11, 11, 13, 0.75));
+}
+
+.codemap-open {
+  position: relative;
+  z-index: 2;
+  font-size: 0.95rem;
+  padding: 0.7rem 1.4rem;
+  border-radius: 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(23, 23, 27, 0.9);
+  color: #fff;
+  cursor: pointer;
+}
+
+.codemap-open:hover {
+  background: rgba(74, 158, 218, 0.85);
+}
+
+.codemap-caption {
+  position: absolute;
+  left: 0.8rem;
+  bottom: 0.8rem;
+  z-index: 2;
+  max-width: 60%;
+  color: #ccc;
+  font-size: 0.72rem;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
 /* Text/figure overlay on top of the GL canvases. */
 .codemap-overlay {
   pointer-events: none;

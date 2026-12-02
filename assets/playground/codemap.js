@@ -269,13 +269,17 @@ void main() {
 // Helpers
 // ---------------------------------------------------------------------------
 
-async function fetchWithProgress(url, onProgress) {
+async function fetchWithProgress(url, onProgress, expectedSize) {
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`${url}: ${response.status} ${response.statusText}`);
   }
 
-  const total = Number(response.headers.get("Content-Length")) || 0;
+  // The CDN serves pre-compressed variants, so Content-Length is the
+  // compressed size while the streamed body yields decompressed bytes.
+  // meta.json carries the true uncompressed sizes for the progress bar.
+  const total = expectedSize || Number(response.headers.get("Content-Length")) || 0;
+  const fraction = total ? (n) => Math.min(1, n / total) : () => 0;
   if (!response.body) {
     onProgress?.(1);
     return new Uint8Array(await response.arrayBuffer());
@@ -289,7 +293,10 @@ async function fetchWithProgress(url, onProgress) {
     if (done) break;
     chunks.push(value);
     received += value.length;
-    onProgress?.(total ? received / total : 0, received, total);
+    onProgress?.(fraction(received), received, total);
+  }
+  if (total && received !== total) {
+    throw new Error(`${url}: expected ${total} bytes, received ${received}`);
   }
 
   const result = new Uint8Array(received);
@@ -364,7 +371,10 @@ export function initCodeMap(container) {
 class CodeMap {
   constructor(container) {
     this.container = container;
-    this.baseUrl = container.dataset.base || "assets/playground/data/5frag/";
+    // The CDN base is the production location; a data-base attribute on the
+    // container overrides it (local testing).
+    this.baseUrl =
+      container.dataset.base || "https://media.daiylabs.com/playground/morph-ru/";
 
     // Transform: translation in unscaled pixels, scaling in [MIN, MAX].
     // Formulas are identical to nlp-ui CodeMap::State.
@@ -401,12 +411,41 @@ class CodeMap {
   }
 
   start() {
-    this.buildDom();
-    this.initGl();
-    this.bindEvents();
-    this.running = true;
-    requestAnimationFrame(this.frame.bind(this));
-    this.load().catch((error) => this.showError(error));
+    this.buildIntro();
+  }
+
+  // Intro state: show the static map figure with an Open button; the heavy
+  // data files are fetched from the CDN only once the user asks for them.
+  buildIntro() {
+    const intro = document.createElement("div");
+    intro.className = "codemap-intro";
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "codemap-open";
+    button.textContent = "Open interactive map";
+    button.addEventListener(
+      "click",
+      () => {
+        intro.remove();
+        this.buildDom();
+        this.initGl();
+        this.bindEvents();
+        this.running = true;
+        requestAnimationFrame(this.frame.bind(this));
+        this.load().catch((error) => this.showError(error));
+      },
+      { once: true },
+    );
+
+    const caption = document.createElement("div");
+    caption.className = "codemap-caption";
+    caption.innerHTML =
+      "Code space of the Russian morphology model — " +
+      "n = 3 037 878, d = 1764. Data is loaded from the CDN on demand.";
+
+    intro.append(button, caption);
+    this.container.append(intro);
   }
 
   buildDom() {
@@ -595,9 +634,12 @@ class CodeMap {
     metaStage.loaded();
 
     // Tiles: the map becomes visible and navigable here.
+    const sizes = this.meta.sizes ?? {};
     const tilesStage = this.stage("tiles");
     tilesStage.active();
-    this.tilesBin = await fetchWithProgress(`${base}tiles.bin`, (f) => tilesStage.progress(f));
+    this.tilesBin = await fetchWithProgress(
+      `${base}tiles.bin`, (f) => tilesStage.progress(f), sizes["tiles.bin"],
+    );
     this.tilesTexture = this.uploadTiles(this.tilesBin, width, height);
     this.initComposite(width, height);
     tilesStage.loaded();
@@ -607,7 +649,9 @@ class CodeMap {
     // Codes: enables click activation.
     const codesStage = this.stage("activation");
     codesStage.active();
-    const codesBin = await fetchWithProgress(`${base}codes.bin`, (f) => codesStage.progress(f));
+    const codesBin = await fetchWithProgress(
+      `${base}codes.bin`, (f) => codesStage.progress(f), sizes["codes.bin"],
+    );
     this.codes = new Uint32Array(codesBin.buffer, codesBin.byteOffset, codesBin.byteLength / 4);
     this.codesTexture = this.uploadCodes(this.codes, width, height);
     codesStage.loaded();
@@ -618,6 +662,7 @@ class CodeMap {
     const detectorsBin = await fetchWithProgress(
       `${base}detectors.bin`,
       (f) => detectorsStage.progress(f),
+      sizes["detectors.bin"],
     );
     this.detectors = this.parseDetectors(detectorsBin);
     this.buildDetectorIndex();
@@ -627,7 +672,9 @@ class CodeMap {
     // Labels: hover text.
     const labelsStage = this.stage("labels");
     labelsStage.active();
-    const labelsBin = await fetchWithProgress(`${base}labels.bin`, (f) => labelsStage.progress(f));
+    const labelsBin = await fetchWithProgress(
+      `${base}labels.bin`, (f) => labelsStage.progress(f), sizes["labels.bin"],
+    );
     this.labels = this.parseLabels(labelsBin);
     labelsStage.loaded();
 
