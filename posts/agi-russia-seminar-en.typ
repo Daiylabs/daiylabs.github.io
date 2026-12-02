@@ -2,6 +2,7 @@
 #metadata((
   title: "AGI Russia Seminar",
   kind: "post",
+  media: "video",
   lang: "en",
   date: "2025-09-06T19:11:00+05:00",
   slug: "agi-russia-seminar-en",

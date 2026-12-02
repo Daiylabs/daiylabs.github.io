@@ -2,6 +2,7 @@
 #metadata((
   title: "Russian Morphology",
   kind: "post",
+  media: "video",
   lang: "en",
   date: "2025-08-30T00:50:00+05:00",
   slug: "morphology-video-en",

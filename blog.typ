@@ -15,10 +15,24 @@
 
 #let _media(page) = _meta(page, "media", default: none)
 
-// Play icon shown before the title of audio posts in the listing.
-#let _play-icon = html.elem("span", attrs: (class: "mx-blog__play", "aria-label": "audio"))[
-  #html.elem("svg", attrs: (viewBox: "0 0 24 24", width: "14", height: "14"))[
-    #html.elem("path", attrs: (d: "M8 5v14l11-7z"))
+// Icons shown after the title of media posts in the listing. Both are
+// self-contained glyphs filled with the theme accent color; the play
+// triangle is always white.
+#let _play-icon = html.elem("span", attrs: (class: "mx-blog__play is-audio", "aria-label": "audio"))[
+  #html.elem("svg", attrs: (viewBox: "0 0 24 24", width: "20", height: "20"))[
+    #html.elem("path", attrs: (d: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"))
+    #html.elem("path", attrs: (fill: "#fff", d: "M9.4 7.3v9.4L16.9 12z"))
+  ]
+]
+
+// Video icon: the YouTube logo (rounded rectangle with a play triangle),
+// colored through CSS `currentColor`.
+#let _video-icon = html.elem("span", attrs: (class: "mx-blog__play is-video", "aria-label": "video"))[
+  #html.elem("svg", attrs: (viewBox: "0 0 24 24", width: "20", height: "20"))[
+    #html.elem("path", attrs: (
+      d: "M3.545 3.545h16.91A3.545 3.545 0 0 1 24 7.09v9.82a3.545 3.545 0 0 1-3.545 3.545H3.545A3.545 3.545 0 0 1 0 16.91V7.09a3.545 3.545 0 0 1 3.545-3.545z",
+    ))
+    #html.elem("path", attrs: (fill: "#fff", d: "M9.545 15.568V8.432L15.818 12z"))
   ]
 ]
 
@@ -141,7 +155,7 @@
             #_date-display(date)
           ])
           cells.push([
-            #link(page.href)[#page.title]#if _media(page) == "audio" [#_play-icon ]
+            #link(page.href)[#page.title]#if _media(page) == "audio" [#_play-icon ]#if _media(page) == "video" [#_video-icon ]
             #html.elem("span", attrs: (
               class: "mx-blog__lang",
               "data-lang": lang,

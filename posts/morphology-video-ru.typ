@@ -2,6 +2,7 @@
 #metadata((
   title: "Морфология русского языка",
   kind: "post",
+  media: "video",
   lang: "ru",
   date: "2025-08-30T00:50:00+05:00",
   slug: "morphology-video-ru",

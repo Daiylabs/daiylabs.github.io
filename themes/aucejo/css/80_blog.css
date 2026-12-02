@@ -23,11 +23,7 @@
   align-items: center;
   justify-content: center;
   margin-left: 0.45rem;
-  border-radius: 999px;
-  width: 1.15rem;
-  height: 1.15rem;
-  background: var(--mx-crimson);
-  color: white;
+  color: var(--calepin-color-accent);
   vertical-align: -0.15em;
 }
 
