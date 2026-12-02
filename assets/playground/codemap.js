@@ -617,8 +617,12 @@ class CodeMap {
     this.detectorVao = gl.createVertexArray();
     gl.bindVertexArray(this.detectorVao);
 
-    // Shared quad corners
-    const corners = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1, -1, -1, 1, -1, 1, 1]);
+    // Shared quad corners: two triangles covering the full quad
+    // (-1,-1) (1,-1) (1,1)  +  (-1,-1) (1,1) (-1,1)
+    const corners = new Float32Array([
+      -1, -1,  1, -1,  1, 1,
+      -1, -1,  1, 1,  -1, 1,
+    ]);
     const cornerBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
