@@ -7,7 +7,7 @@ theme-color = "#11304C"
 
 logo = "assets/images/logo.png"
 logo-alt = "Daiy Labs"
-favicon = "assets/images/favicon.png"
+favicon = "assets/images/favicon.ico"
 
 # A marketing site does not need a PDF or the Typst source for every page.
 pdf = false

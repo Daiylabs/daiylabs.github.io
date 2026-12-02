@@ -56,10 +56,17 @@ longer call `#title()`: the theme renders the page title from metadata.
 The site logo and favicon are derived from `assets/images/grad-color.png`:
 
 - `assets/images/logo.png` — 256×256, shown in the top bar
-- `assets/images/favicon.png` — 64×64 browser icon
+- `assets/images/favicon.ico` — multi-resolution browser icon (16/32/48)
+- `assets/images/favicon-16.png`, `favicon-32.png`, `favicon-48.png` — explicit PNG sizes
+- `assets/images/favicon.png` — 64×64 fallback
+- `assets/images/apple-touch-icon.png` — 180×180, opaque off-white background
+- `assets/images/icon-192.png`, `icon-512.png` — web app manifest icons
+- `assets/images/icon-maskable-512.png` — full-bleed maskable icon
+- `assets/site.webmanifest` — web app manifest
 
-The full-resolution source stays in the repo but is excluded from the build
-(`[static] exclude` in `calepin.toml`).
+The favicon uses the same artwork as the logo with an iOS-style squircle mask;
+the top-bar logo is unchanged. The full-resolution source stays in the repo
+but is excluded from the build (`[static] exclude` in `calepin.toml`).
 
 ## Gallery
 
