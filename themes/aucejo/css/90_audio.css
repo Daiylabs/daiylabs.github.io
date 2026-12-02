@@ -1,0 +1,52 @@
+/* Podcast entry: media player card next to the clickable-chapter notes. */
+
+/* Player on top, notes below; the player stays visible while scrolling. */
+.mx-audio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5em;
+  align-items: start;
+  margin: 1.5em 0;
+}
+
+/* Left column: sticky player card. */
+.mx-audio__player {
+  position: sticky;
+  top: calc(var(--calepin-topbar-height, 4rem) + 1rem);
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--calepin-color-border) 70%, transparent);
+  border-radius: var(--calepin-radius-sm, 0.5rem);
+  background: color-mix(in srgb, var(--calepin-color-text) 4%, transparent);
+}
+
+.mx-audio__player audio {
+  width: 100%;
+}
+
+/* Right column: description and chapter list. */
+.mx-audio__notes .mx-audio__chapters {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mx-audio__chapters li {
+  margin: 0;
+  padding: 0.2em 0.6em;
+  border-radius: 0.4rem;
+  transition: background 150ms var(--mx-ease, ease);
+}
+
+.mx-audio__chapters a {
+  font-family: var(--calepin-font-mono);
+  font-size: 0.85em;
+  text-decoration: none;
+  /* Keep the timecode on one line, the title may wrap after it. */
+  white-space: nowrap;
+  margin-inline-end: 0.5em;
+}
+
+/* Current chapter, tracked by js/audio.js. */
+.mx-audio__chapters li.is-active {
+  background: color-mix(in srgb, var(--mx-crimson) 12%, transparent);
+}
