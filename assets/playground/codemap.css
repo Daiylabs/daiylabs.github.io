@@ -104,6 +104,45 @@
 .codemap-controls input[type="range"] {
   width: 7rem;
   height: auto;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  --codemap-range-height: 0.2rem;
+}
+
+.codemap-controls input[type="range"]::-webkit-slider-runnable-track {
+  height: var(--codemap-range-height);
+  background: rgba(255, 255, 255, 0.35);
+  border: none;
+  border-radius: calc(var(--codemap-range-height) / 2);
+}
+
+.codemap-controls input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-top: calc((var(--codemap-range-height) - 0.85rem) / 2);
+  border: none;
+  border-radius: 50%;
+  background: #8b8ba3;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+.codemap-controls input[type="range"]::-moz-range-track {
+  height: var(--codemap-range-height);
+  background: rgba(255, 255, 255, 0.35);
+  border: none;
+  border-radius: calc(var(--codemap-range-height) / 2);
+}
+
+.codemap-controls input[type="range"]::-moz-range-thumb {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: none;
+  border-radius: 50%;
+  background: #8b8ba3;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
 }
 
 .codemap-controls select,

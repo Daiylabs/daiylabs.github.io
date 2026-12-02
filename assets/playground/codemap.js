@@ -154,11 +154,14 @@ vec3 hsv2rgb(vec3 c) {
 
 void main() {
   // gl_FragCoord is bottom-up, the original works top-down
-  vec2 pix = vec2(gl_FragCoord.x, uCanvasSize.y - gl_FragCoord.y) - uViewportOffset;
+  vec2 screen = vec2(gl_FragCoord.x, uCanvasSize.y - gl_FragCoord.y);
+  vec2 pix = screen - uViewportOffset;
   vec2 cell = (pix - uTranslation * uScaling) / uTileSize;
   vec2 dim = vec2(textureSize(uTiles, 0));
   if (any(lessThan(cell, vec2(0.0))) || any(greaterThanEqual(cell, dim))) {
-    uvec2 p = uvec2(pix / 16.0);
+    // Checkerboard anchored to the SCREEN, not the map: pix goes negative
+    // around the centered map square, which corrupts the pattern.
+    uvec2 p = uvec2(screen / 16.0);
     float c = float((p.x ^ p.y) & 1u);
     outColor = vec4(vec3(c * 0.01), 1.0);
     return;
@@ -476,7 +479,7 @@ class CodeMap {
     const histogramPanel = document.createElement("div");
     histogramPanel.className = "codemap-histogram";
     histogramPanel.innerHTML = `
-      <div class="codemap-handle">Bit histogram</div>
+      <div class="codemap-handle">Output code</div>
       <canvas></canvas>
     `;
     histogramPanel.style.display = "none";
@@ -983,11 +986,13 @@ class CodeMap {
     const canvasWidth = this.glCanvas.width;
     const canvasHeight = this.glCanvas.height;
 
-    // Viewport in tile coordinates (matches the shader mapping)
-    const cell0x = (-translation.x * scaling) / tileWidth;
-    const cell0y = (-translation.y * scaling) / tileHeight;
-    const cell1x = (canvasWidth - translation.x * scaling) / tileWidth;
-    const cell1y = (canvasHeight - translation.y * scaling) / tileHeight;
+    // Viewport in tile coordinates (matches the shader mapping, including
+    // the centered map square offset)
+    const off = this.mapOffset ?? { x: 0, y: 0 };
+    const cell0x = ((0 - off.x) - translation.x * scaling) / tileWidth;
+    const cell0y = ((0 - off.y) - translation.y * scaling) / tileHeight;
+    const cell1x = ((canvasWidth - off.x) - translation.x * scaling) / tileWidth;
+    const cell1y = ((canvasHeight - off.y) - translation.y * scaling) / tileHeight;
 
     const opacity = this.detectorsOpacity;
 
