@@ -21,7 +21,7 @@
   border-radius: 0;
 }
 
-.codemap canvas {
+.codemap > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -34,22 +34,52 @@
   pointer-events: none;
 }
 
-/* Floating controls, top-left. */
-.codemap-controls {
+/* Floating panels (controls, histogram). */
+.codemap-controls,
+.codemap-histogram {
   position: absolute;
-  top: 0.5rem;
-  left: 0.5rem;
   z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
   background: rgba(23, 23, 27, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 0.4rem;
-  padding: 0.5rem 0.6rem;
+  padding: 0 0.6rem 0.6rem;
   color: #eee;
   font-size: 0.78rem;
+}
+
+.codemap-controls {
+  top: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
   max-width: 14rem;
+}
+
+.codemap-histogram {
+  top: 0.5rem;
+  right: 0.5rem;
+  max-width: none;
+  touch-action: none;
+}
+
+.codemap-histogram canvas {
+  display: block;
+  width: 100%;
+}
+
+/* Drag handle of a floating panel. */
+.codemap-handle {
+  margin: 0 -0.6rem 0.4rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: #999;
+  background: rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.4rem 0.4rem 0 0;
+  user-select: none;
+  touch-action: none;
 }
 
 .codemap-controls label,
@@ -83,10 +113,10 @@
   margin: 0;
 }
 
-/* Selection status, top-right. */
+/* Selection status, bottom-right. */
 .codemap-selection {
   position: absolute;
-  top: 0.5rem;
+  bottom: 0.5rem;
   right: 0.5rem;
   z-index: 2;
   background: rgba(23, 23, 27, 0.85);

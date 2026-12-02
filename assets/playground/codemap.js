@@ -9,7 +9,7 @@
 const MAX_SELECTION = 16;
 const MIN_SCALING = 1.0;
 const MAX_SCALING = 50.0;
-const MIN_CIRCLE_PX = 15.0; // Hide circles whose effective screen radius is smaller
+const MIN_CIRCLE_PX = 14.0; // Hide circles whose effective screen radius is smaller
 
 // Wheel zoom: deltas are accumulated in "lines" units (one wheel notch is
 // about one line) and converted exponentially, 2^lines * WHEEL_ZOOM_PER_LINE.
@@ -204,6 +204,7 @@ uniform vec2 uTileSize;
 uniform vec2 uTranslation;
 uniform float uScaling;
 uniform vec2 uCanvasSize;
+uniform vec2 uViewportOffset;
 
 out vec2 vLocal;       // px offset from the circle center
 flat out float vRadiusPx;
@@ -221,7 +222,7 @@ void main() {
   vWidth = iWidth;
 
   vec2 world = iCenter + aCorner * extentPx / uTileSize.x;
-  vec2 pix = world * uTileSize + uTranslation * uScaling;
+  vec2 pix = world * uTileSize + uTranslation * uScaling + uViewportOffset;
   // Top-down pixel coordinates
   vec2 clip = pix / uCanvasSize * 2.0 - 1.0;
   gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
@@ -417,6 +418,7 @@ class CodeMap {
     const controls = document.createElement("div");
     controls.className = "codemap-controls";
     controls.innerHTML = `
+      <div class="codemap-handle">Controls</div>
       <label>Mode
         <select>
           <option value="0" selected>Mixed</option>
@@ -462,12 +464,26 @@ class CodeMap {
       }
     });
     this.container.append(controls);
+    this.makeDraggable(controls, controls.querySelector(".codemap-handle"));
 
     // Selection status
     this.selectionEl = document.createElement("div");
     this.selectionEl.className = "codemap-selection";
     this.selectionEl.style.display = "none";
     this.container.append(this.selectionEl);
+
+    // Histogram panel
+    const histogramPanel = document.createElement("div");
+    histogramPanel.className = "codemap-histogram";
+    histogramPanel.innerHTML = `
+      <div class="codemap-handle">Bit histogram</div>
+      <canvas></canvas>
+    `;
+    histogramPanel.style.display = "none";
+    this.histogramPanel = histogramPanel;
+    this.histogramCanvas = histogramPanel.querySelector("canvas");
+    this.container.append(histogramPanel);
+    this.makeDraggable(histogramPanel, histogramPanel.querySelector(".codemap-handle"));
 
     // Progress
     this.progressEl = document.createElement("div");
@@ -489,6 +505,42 @@ class CodeMap {
     } else {
       this.container.requestFullscreen();
     }
+  }
+
+  // Drag a floating panel by its handle bar.
+  makeDraggable(panel, handle) {
+    if (!handle) return;
+    handle.style.cursor = "grab";
+    handle.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const containerRect = this.container.getBoundingClientRect();
+      const panelRect = panel.getBoundingClientRect();
+
+      // Switch to explicit left/top so the panel can move freely
+      panel.style.left = `${panelRect.left - containerRect.left}px`;
+      panel.style.top = `${panelRect.top - containerRect.top}px`;
+      panel.style.right = "auto";
+
+      const offX = event.clientX - panelRect.left;
+      const offY = event.clientY - panelRect.top;
+      handle.setPointerCapture(event.pointerId);
+      handle.style.cursor = "grabbing";
+
+      const move = (e) => {
+        const x = e.clientX - containerRect.left - offX;
+        const y = e.clientY - containerRect.top - offY;
+        panel.style.left = `${Math.max(0, Math.min(x, containerRect.width - panel.offsetWidth))}px`;
+        panel.style.top = `${Math.max(0, Math.min(y, containerRect.height - panel.offsetHeight))}px`;
+      };
+      const up = () => {
+        handle.style.cursor = "grab";
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+    });
   }
 
   showError(error) {
@@ -724,6 +776,33 @@ class CodeMap {
     }
     this.cssWidth = rect.width;
     this.cssHeight = rect.height;
+
+    // Center the (square) map in the viewport: the offset of the map square
+    // inside the canvas. Zero for a square container.
+    const size = Math.min(width, height);
+    this.mapOffset = {
+      x: Math.round((width - size) / 2),
+      y: Math.round((height - size) / 2),
+    };
+    this.sizeHistogramCanvas(dpr);
+  }
+
+  // Size the histogram panel canvas to the panel's inner width.
+  sizeHistogramCanvas(dpr) {
+    if (!this.histogramPanel || this.histogramPanel.style.display === "none") return;
+    // The panel is content-sized; give it an explicit width first to break
+    // the circular dependency between the panel and canvas sizes.
+    const maxWidth = Math.min(Math.round(this.container.clientWidth * 0.45), 560);
+    this.histogramPanel.style.width = `${maxWidth}px`;
+    const canvas = this.histogramCanvas;
+    const cssWidth = Math.max(160, this.histogramPanel.clientWidth - 20);
+    const cssHeight = 150;
+    if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
+      canvas.width = Math.round(cssWidth * dpr);
+      canvas.height = Math.round(cssHeight * dpr);
+      canvas.style.width = `${cssWidth}px`;
+      canvas.style.height = `${cssHeight}px`;
+    }
   }
 
   tileSize() {
@@ -757,6 +836,10 @@ class CodeMap {
       this.renderActivation();
       this.compositeDirty = false;
       this.dirty = true;
+    }
+
+    if (this.histogram) {
+      this.drawHistogramPanel();
     }
 
     if (this.dirty && this.tilesTexture) {
@@ -825,7 +908,8 @@ class CodeMap {
 
     gl.useProgram(this.programMap);
     const u = this.uniformsMap;
-    gl.uniform2f(u.loc("uViewportOffset"), 0, 0);
+    const offset = this.mapOffset ?? { x: 0, y: 0 };
+    gl.uniform2f(u.loc("uViewportOffset"), offset.x, offset.y);
     gl.uniform2f(u.loc("uTranslation"), this.transform.translation.x, this.transform.translation.y);
     gl.uniform2f(u.loc("uTileSize"), tileWidth, tileHeight);
     gl.uniform1f(u.loc("uScaling"), this.transform.scaling);
@@ -850,6 +934,8 @@ class CodeMap {
 
     gl.useProgram(this.programDetectors);
     const u = this.uniformsDetectors;
+    const offset = this.mapOffset ?? { x: 0, y: 0 };
+    gl.uniform2f(u.loc("uViewportOffset"), offset.x, offset.y);
     gl.uniform2f(u.loc("uTileSize"), tileWidth, tileHeight);
     gl.uniform2f(u.loc("uTranslation"), this.transform.translation.x, this.transform.translation.y);
     gl.uniform1f(u.loc("uScaling"), this.transform.scaling);
@@ -1248,10 +1334,6 @@ class CodeMap {
       this.drawZoomFrame(ctx);
     }
 
-    if (this.histogram) {
-      this.drawHistogram(ctx);
-    }
-
     this.drawHover(ctx);
   }
 
@@ -1290,8 +1372,24 @@ class CodeMap {
     return window.devicePixelRatio || 1;
   }
 
-  drawHistogram(ctx) {
-    // Port of code_map.rs draw_histogram
+  // Port of code_map.rs draw_histogram, rendered into its own panel and
+  // scaled to fit the panel width.
+  drawHistogramPanel() {
+    if (!this.histogram) {
+      this.histogramPanel.style.display = "none";
+      return;
+    }
+    if (this.histogramPanel.style.display === "none") {
+      this.histogramPanel.style.display = "";
+      this.sizeHistogramCanvas(window.devicePixelRatio || 1);
+    }
+
+    const canvas = this.histogramCanvas;
+    const ctx = canvas.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
     const histogram = this.histogram;
     const len = histogram.length;
 
@@ -1300,61 +1398,64 @@ class CodeMap {
       .sort((a, b) => b - a);
     const fillLimit = sorted[72] ?? 0; // embedding_max_saturation
 
-    const css = 1 / this.deviceToCss();
-    const scale = css;
+    const cssWidth = canvas.width / dpr;
+    const cssHeight = canvas.height / dpr;
+    const labelsWidth = 64;
+    const x0 = 8;
+    const slotWidth = (cssWidth - labelsWidth - x0 * 2) / len;
+    const barWidth = Math.max(1, slotWidth * 0.85);
 
-    const x0 = 10 * scale;
-    const widthPx = len * 3 - 1;
+    const top = 14;
+    const barMax = cssHeight - top - 34; // room for the presence strip
+    const baseline = top + barMax;
 
-    ctx.fillStyle = "rgba(77, 77, 77, 0.2)";
-    ctx.fillRect(x0, 10 * scale, widthPx, 113 * scale);
-
+    // baseline
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x0, 110 * scale);
-    ctx.lineTo(x0 + widthPx, 110 * scale);
+    ctx.moveTo(x0, baseline);
+    ctx.lineTo(x0 + len * slotWidth, baseline);
     ctx.stroke();
 
+    // min fill cutoff
     ctx.strokeStyle = "rgb(100, 100, 100)";
     ctx.beginPath();
-    ctx.moveTo(x0, (110 - this.detectorsMinFill * 100) * scale);
-    ctx.lineTo(x0 + widthPx, (110 - this.detectorsMinFill * 100) * scale);
+    ctx.moveTo(x0, baseline - this.detectorsMinFill * barMax);
+    ctx.lineTo(x0 + len * slotWidth, baseline - this.detectorsMinFill * barMax);
     ctx.stroke();
 
+    // fill limit
     ctx.strokeStyle = "rgb(0, 128, 0)";
     ctx.beginPath();
-    ctx.moveTo(x0, (110 - fillLimit * 100) * scale);
-    ctx.lineTo(x0 + widthPx, (110 - fillLimit * 100) * scale);
+    ctx.moveTo(x0, baseline - fillLimit * barMax);
+    ctx.lineTo(x0 + len * slotWidth, baseline - fillLimit * barMax);
     ctx.stroke();
 
     let bitCount = 0;
     for (let index = 0; index < len; ++index) {
       const slot = len - 1 - index; // histogram.iter().rev()
       const value = Math.min(histogram[slot].ratio, 1);
-      const barHeight = Math.floor(value * 100);
+      const barHeight = Math.max(1, Math.floor(value * barMax));
 
       ctx.fillStyle = "#fff";
-      ctx.fillRect(
-        x0 + index * 3 * scale,
-        (110 - barHeight) * scale,
-        2 * scale,
-        barHeight * scale,
-      );
+      ctx.fillRect(x0 + index * slotWidth, baseline - barHeight, barWidth, barHeight);
 
       if (histogram[slot].ratio > Math.max(fillLimit, this.detectorsMinFill)) {
         bitCount += 1;
         const color = LAYER_COLORS[layerColorIndex(histogram[slot].layer)];
         ctx.fillStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
-        ctx.fillRect(x0 + index * 3 * scale, 113 * scale, 2 * scale, 10 * scale);
+        ctx.fillRect(x0 + index * slotWidth, baseline + 5, barWidth, 9);
       }
     }
 
+    // labels
     ctx.fillStyle = "#fff";
-    ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText(`${bitCount}/${this.activatedCount}`, x0 + widthPx + 5, 109 * scale);
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.fillText(`${bitCount}/${this.activatedCount}`, cssWidth - labelsWidth + 6, baseline - 4);
     ctx.fillStyle = "rgb(0, 128, 0)";
-    ctx.fillText(fillLimit.toFixed(2), x0 + widthPx + 5, (100 - fillLimit * 100) * scale);
+    ctx.fillText(
+      fillLimit.toFixed(2), cssWidth - labelsWidth + 6, baseline - this.detectorsMinFill * barMax + 4,
+    );
   }
 
   drawHover(ctx) {
@@ -1507,7 +1608,10 @@ class CodeMap {
       event.deltaMode === 1 ? -event.deltaY / 3 :
       -event.deltaY / 100;
     this.wheelDebt += lines;
-    this.wheelAnchor = this.eventPoint(event);
+    // Anchor in map px (the map square is centered in the viewport)
+    const offset = this.mapOffset ?? { x: 0, y: 0 };
+    const point = this.eventPoint(event);
+    this.wheelAnchor = { x: point.x - offset.x, y: point.y - offset.y };
   }
 
   applyWheelZoom(lines, cursor) {
@@ -1536,17 +1640,21 @@ class CodeMap {
     if (frame.x < 0) adjusted.x -= Math.abs(frame.x);
     if (frame.y < 0) adjusted.y -= Math.abs(frame.y);
 
-    const boundsWidth = this.glCanvas.width;
-    const boundsHeight = this.glCanvas.height;
+    // Convert to map px: the map square is centered in the viewport
+    const offset = this.mapOffset ?? { x: 0, y: 0 };
+    adjusted = { x: adjusted.x - offset.x, y: adjusted.y - offset.y };
+
     const scaling = this.transform.scaling;
 
     this.transform.translation = {
       x: this.transform.translation.x - adjusted.x / scaling,
       y: this.transform.translation.y - adjusted.y / scaling,
     };
+    // Zoom so the frame fits the square map region (bounds in the desktop)
+    const mapSize = Math.min(this.glCanvas.width, this.glCanvas.height);
     this.transform.scaling = scaling * Math.min(
-      boundsWidth / Math.abs(frame.x),
-      boundsHeight / Math.abs(frame.y),
+      mapSize / Math.abs(frame.x),
+      mapSize / Math.abs(frame.y),
     );
     this.transform.scaling = Math.min(Math.max(this.transform.scaling, MIN_SCALING), MAX_SCALING);
 
@@ -1562,10 +1670,14 @@ class CodeMap {
   }
 
   pickCell(cursor) {
+    // cursor is in device px; convert to map px (the map square is centered)
+    const offset = this.mapOffset ?? { x: 0, y: 0 };
+    const px = cursor.x - offset.x;
+    const py = cursor.y - offset.y;
     const [tileWidth, tileHeight] = this.tileSize();
     const { translation, scaling } = this.transform;
-    const x = Math.trunc((cursor.x - translation.x * scaling) / tileWidth);
-    const y = Math.trunc((cursor.y - translation.y * scaling) / tileHeight);
+    const x = Math.trunc((px - translation.x * scaling) / tileWidth);
+    const y = Math.trunc((py - translation.y * scaling) / tileHeight);
     if (x < 0 || y < 0 || x >= this.meta.width || y >= this.meta.height) return null;
     return { x, y };
   }
