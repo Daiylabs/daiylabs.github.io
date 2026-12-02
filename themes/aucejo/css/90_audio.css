@@ -12,7 +12,7 @@
 /* Left column: sticky player card. */
 .mx-audio__player {
   position: sticky;
-  top: calc(var(--calepin-topbar-height, 4rem) + 1rem);
+  top: calc(var(--calepin-topbar-height, 4rem) - 2rem);
   padding: 1rem;
   border: 1px solid color-mix(in srgb, var(--calepin-color-border) 70%, transparent);
   border-radius: var(--calepin-radius-sm, 0.5rem);
