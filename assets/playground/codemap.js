@@ -11,6 +11,11 @@ const MIN_SCALING = 1.0;
 const MAX_SCALING = 50.0;
 const MIN_CIRCLE_PX = 15.0; // Hide circles whose effective screen radius is smaller
 
+// Wheel zoom: deltas are accumulated in "lines" units (one wheel notch is
+// about one line) and converted exponentially, 2^lines * WHEEL_ZOOM_PER_LINE.
+// 0.22 => ~1.16x per notch, so the full zoom range takes ~20 notches.
+const WHEEL_ZOOM_PER_LINE = 0.22;
+
 const VIEW_MODE_MIXED = 0;
 const VIEW_MODE_CODES = 1;
 const VIEW_MODE_ENERGIES = 2;
@@ -385,6 +390,9 @@ class CodeMap {
     this.hover = null; // { x, y, cell, energy, label }
     this.cursor = null; // device px
 
+    this.wheelDebt = 0;
+    this.wheelAnchor = null;
+
     this.running = false;
   }
 
@@ -732,6 +740,15 @@ class CodeMap {
     requestAnimationFrame(this.frame.bind(this));
     this.resize();
 
+    if (this.wheelDebt !== 0 && this.meta) {
+      const lines = Math.max(-6, Math.min(6, this.wheelDebt));
+      this.wheelDebt = 0;
+      this.applyWheelZoom(lines, this.wheelAnchor ?? {
+        x: this.glCanvas.width / 2,
+        y: this.glCanvas.height / 2,
+      });
+    }
+
     if (this.compositeDirty && this.tilesTexture) {
       this.renderActivation();
       this.compositeDirty = false;
@@ -1074,9 +1091,9 @@ class CodeMap {
     const arcs = [];
     for (let i = 0; i < d.count; ++i) {
       if (energyAcc[i] === 0) continue;
-      // The ratio can exceed 1.0 (see activate_detectors FIXME in the
-      // desktop); clamp for display so an arc never wraps past full circle.
-      const ratio = Math.min(energyAcc[i] / d.energy[i], 1.0);
+      // Raw ratio, unclamped, exactly like the desktop (histogram slots can
+      // exceed 1); the drawn arc angle is clamped at upload time.
+      const ratio = energyAcc[i] / d.energy[i];
       const slot = d.tz[i];
       if (ratio > histogram[slot].ratio) {
         histogram[slot].ratio = ratio;
@@ -1110,7 +1127,8 @@ class CodeMap {
       data[o++] = color[2] / 255;
       data[o++] = 1.0;
       data[o++] = -Math.PI / 2;
-      data[o++] = -Math.PI / 2 + Math.PI * 2 * ratio;
+      // Progress arc from 12 o'clock clockwise; full circle = 100%.
+      data[o++] = -Math.PI / 2 + Math.PI * 2 * Math.min(ratio, 1.0);
       data[o++] = 2.0;
     }
     if (data.length > this.instanceCapacity * 10) {
@@ -1476,30 +1494,35 @@ class CodeMap {
     if (!this.meta) return;
     event.preventDefault();
 
-    // Normalize the delta to iced's ScrollDelta::Lines units: one wheel
-    // notch is about one line, so a notch scales by ~1.1x, matching the
-    // desktop feel. In pixel mode (deltaMode 0) browsers report ~100px
-    // per notch; trackpads send many small deltas that accumulate
-    // smoothly.
-    const y = event.deltaMode === 0 ? -event.deltaY / 100 : -event.deltaY;
-    const scaling = this.transform.scaling;
-    if ((y < 0 && scaling > MIN_SCALING) || (y > 0 && scaling < MAX_SCALING)) {
-      const oldScaling = scaling;
-      const newScaling = Math.min(
-        Math.max(scaling * (1.0 + y / 10.0), MIN_SCALING),
-        MAX_SCALING,
-      );
-      this.transform.scaling = newScaling;
+    // Normalize the delta to iced's ScrollDelta::Lines units and accumulate
+    // it; the zoom is applied once per frame in frame(), so devices that
+    // emit many events per detent (smooth wheels, trackpads) behave the
+    // same as a classic detent-per-event mouse.
+    const lines =
+      event.deltaMode === 0 ? -event.deltaY / 100 :
+      event.deltaMode === 1 ? -event.deltaY / 3 :
+      -event.deltaY / 100;
+    this.wheelDebt += lines;
+    this.wheelAnchor = this.eventPoint(event);
+  }
 
-      const cursor = this.eventPoint(event);
-      const factor = newScaling - oldScaling;
-      this.transform.translation = {
-        x: this.transform.translation.x - (cursor.x * factor) / (newScaling * oldScaling),
-        y: this.transform.translation.y - (cursor.y * factor) / (newScaling * oldScaling),
-      };
+  applyWheelZoom(lines, cursor) {
+    const oldScaling = this.transform.scaling;
+    const newScaling = Math.min(
+      Math.max(oldScaling * Math.pow(2, lines * WHEEL_ZOOM_PER_LINE), MIN_SCALING),
+      MAX_SCALING,
+    );
+    if (newScaling === oldScaling) return;
+    this.transform.scaling = newScaling;
 
-      this.dirty = true;
-    }
+    // Keep the cell under the cursor anchored (identical to the desktop:
+    // translation -= cursor * (new - old) / (new * old))
+    this.transform.translation = {
+      x: this.transform.translation.x - cursor.x / oldScaling + cursor.x / newScaling,
+      y: this.transform.translation.y - cursor.y / oldScaling + cursor.y / newScaling,
+    };
+
+    this.dirty = true;
   }
 
   applyZoomFrame() {
