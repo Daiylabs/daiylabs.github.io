@@ -1,19 +1,21 @@
 #set document(title: [Активация, эмбеддинги, память, семантика])
 #metadata((
-  title: "Активация, эмбеддинги, память, семантика",
+  title: "Зрение: от активации к семантике",
   kind: "post",
   media: "audio",
   lang: "ru",
   date: "2026-01-18T15:06:54+05:00",
   slug: "activation-embeddings-memory-semantics-ru",
   translation_key: "activation-embeddings-memory-semantics",
-  summary: "Запись беседы об активации, эмбеддингах, памяти и семантике.",
+  summary: "Нейрофизиология зрения и архитектура моделей.",
   description: "Запись беседы об активации, эмбеддингах, памяти и семантике.",
 )) <website-metadata>
 
 #set text(lang: "ru")
 
 #import "/_lib/podcast.typ": audio-post
+
+Запись беседы об активации, эмбеддингах, памяти и семантике.
 
 #audio-post(
   "https://media.daiylabs.com/podcast/activation-embeddings-memory-semantics.ogg",
