@@ -419,10 +419,10 @@ class CodeMap {
       <label>Cutoff <input type="range" min="0" max="0.6" step="0.01" value="0.24"></label>
       <label>Detectors <input type="range" min="0" max="1" step="0.05" value="${this.detectorsOpacity}"></label>
       <button type="button">Clear selection</button>
+      <button type="button">Fullscreen</button>
     `;
-    const [modeSelect, cutoffInput, opacityInput, clearButton] = controls.querySelectorAll(
-      "select, input, button",
-    );
+    const [modeSelect, cutoffInput, opacityInput, clearButton, fullscreenButton] =
+      controls.querySelectorAll("select, input, button");
     modeSelect.addEventListener("change", () => {
       this.viewMode = Number(modeSelect.value);
       this.dirty = true;
@@ -437,6 +437,22 @@ class CodeMap {
       this.dirty = true;
     });
     clearButton.addEventListener("click", () => this.setSelection([]));
+    fullscreenButton.addEventListener("click", () => this.toggleFullscreen());
+
+    // Esc already exits the native fullscreen; keep the label in sync.
+    document.addEventListener("fullscreenchange", () => {
+      fullscreenButton.textContent = document.fullscreenElement
+        ? "Exit fullscreen"
+        : "Fullscreen";
+    });
+    document.addEventListener("keydown", (event) => {
+      if (
+        event.key === "Escape" &&
+        document.fullscreenElement === this.container
+      ) {
+        document.exitFullscreen();
+      }
+    });
     this.container.append(controls);
 
     // Selection status
@@ -457,6 +473,14 @@ class CodeMap {
     this.progressText = this.progressEl.querySelector("div");
     this.stagesEl = this.progressEl.querySelector(".codemap-stages");
     this.container.append(this.progressEl);
+  }
+
+  toggleFullscreen() {
+    if (document.fullscreenElement === this.container) {
+      document.exitFullscreen();
+    } else {
+      this.container.requestFullscreen();
+    }
   }
 
   showError(error) {
@@ -1033,6 +1057,12 @@ class CodeMap {
         for (const detector of this.detectorsAt(x, y)) {
           if (d.layer[detector] > similarity) continue;
           if (d.layer[detector] < minLayer || d.layer[detector] > maxLayer) continue;
+          // The grid index is AABB-based; verify the tile is really inside
+          // the receptive circle (matches rstar contains_point).
+          const ddx = y - d.cy[detector];
+          const ddy = x - d.cx[detector];
+          const r = d.radius[detector];
+          if (ddx * ddx + ddy * ddy > r * r) continue;
           energyAcc[detector] += aFloat;
           fillAcc[detector] += 1;
         }
@@ -1044,7 +1074,9 @@ class CodeMap {
     const arcs = [];
     for (let i = 0; i < d.count; ++i) {
       if (energyAcc[i] === 0) continue;
-      const ratio = energyAcc[i] / d.energy[i];
+      // The ratio can exceed 1.0 (see activate_detectors FIXME in the
+      // desktop); clamp for display so an arc never wraps past full circle.
+      const ratio = Math.min(energyAcc[i] / d.energy[i], 1.0);
       const slot = d.tz[i];
       if (ratio > histogram[slot].ratio) {
         histogram[slot].ratio = ratio;
@@ -1444,7 +1476,12 @@ class CodeMap {
     if (!this.meta) return;
     event.preventDefault();
 
-    const y = -event.deltaY;
+    // Normalize the delta to iced's ScrollDelta::Lines units: one wheel
+    // notch is about one line, so a notch scales by ~1.1x, matching the
+    // desktop feel. In pixel mode (deltaMode 0) browsers report ~100px
+    // per notch; trackpads send many small deltas that accumulate
+    // smoothly.
+    const y = event.deltaMode === 0 ? -event.deltaY / 100 : -event.deltaY;
     const scaling = this.transform.scaling;
     if ((y < 0 && scaling > MIN_SCALING) || (y > 0 && scaling < MAX_SCALING)) {
       const oldScaling = scaling;
