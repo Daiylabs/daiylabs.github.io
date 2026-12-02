@@ -411,6 +411,9 @@ class CodeMap {
   }
 
   start() {
+    // The container must be sized (70% width, square) before the intro
+    // mounts, otherwise the absolutely positioned intro covers the page.
+    this.container.classList.add("codemap");
     this.buildIntro();
   }
 
@@ -423,7 +426,7 @@ class CodeMap {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "codemap-open";
-    button.textContent = "Open interactive map";
+    button.textContent = "Open";
     button.addEventListener(
       "click",
       () => {
@@ -438,13 +441,7 @@ class CodeMap {
       { once: true },
     );
 
-    const caption = document.createElement("div");
-    caption.className = "codemap-caption";
-    caption.innerHTML =
-      "Code space of the Russian morphology model — " +
-      "n = 3 037 878, d = 1764. Data is loaded from the CDN on demand.";
-
-    intro.append(button, caption);
+    intro.append(button);
     this.container.append(intro);
   }
 
