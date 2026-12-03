@@ -419,6 +419,8 @@ class CodeMap {
     this.activatedCount = 0;
 
     this.dirty = true; // GL scene needs re-render
+    this.overlayDirty = true; // 2D overlay (hover, zoom frame) needs re-render
+    this.histogramDirty = true; // histogram panel needs re-render
     this.interaction = null;
     this.zoomFrame = { x: 0, y: 0 };
     this.hover = null; // { x, y, cell, energy, label }
@@ -1105,6 +1107,7 @@ class CodeMap {
       this.overlayCanvas.width = width;
       this.overlayCanvas.height = height;
       this.dirty = true;
+      this.overlayDirty = true;
     }
     this.cssWidth = rect.width;
     this.cssHeight = rect.height;
@@ -1134,6 +1137,7 @@ class CodeMap {
       canvas.height = Math.round(cssHeight * dpr);
       canvas.style.width = `${cssWidth}px`;
       canvas.style.height = `${cssHeight}px`;
+      this.histogramDirty = true;
     }
   }
 
@@ -1192,6 +1196,24 @@ class CodeMap {
     }
   }
 
+  // Only redraw the 2D overlay when something changed: an unconditional
+  // clearRect would dirty the canvas every frame and keep the GPU busy.
+  drawOverlay() {
+    if (!this.overlayDirty) return;
+    this.overlayDirty = false;
+    const canvas = this.overlayCanvas;
+    const ctx = canvas.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (this.interaction === "zoom-frame" || this.zoomFrameActive()) {
+      this.drawZoomFrame(ctx);
+    }
+
+    this.drawHover(ctx);
+  }
+
   renderActivation() {
     const gl = this.gl;
     const { width, height } = this.meta;
@@ -1235,7 +1257,9 @@ class CodeMap {
     } else {
       this.detectorActivation = null;
       this.histogram = null;
+      this.histogramDirty = false;
       this.activatedCount = 0;
+      this.histogramPanel.style.display = "none";
     }
   }
 
@@ -1539,6 +1563,7 @@ class CodeMap {
 
     this.detectorActivationData = arcs;
     this.histogram = histogram;
+    this.histogramDirty = true;
     this.uploadArcs(arcs);
 
     // A word query just activated: record it in the history with its
@@ -1672,22 +1697,8 @@ class CodeMap {
   }
 
   // -------------------------------------------------------------------------
-  // Overlay (2D canvas): histogram, hover, zoom frame
+  // Overlay (2D canvas): hover, zoom frame
   // -------------------------------------------------------------------------
-
-  drawOverlay() {
-    const canvas = this.overlayCanvas;
-    const ctx = canvas.getContext("2d");
-    const dpr = window.devicePixelRatio || 1;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    if (this.interaction === "zoom-frame" || this.zoomFrameActive()) {
-      this.drawZoomFrame(ctx);
-    }
-
-    this.drawHover(ctx);
-  }
 
   zoomFrameActive() {
     return this.interaction === "zoom-frame";
@@ -1725,7 +1736,8 @@ class CodeMap {
   }
 
   // Port of code_map.rs draw_histogram, rendered into its own panel and
-  // scaled to fit the panel width.
+  // scaled to fit the panel width. Redrawn only when the histogram changed
+  // or the canvas was resized.
   drawHistogramPanel() {
     if (!this.histogram) {
       this.histogramPanel.style.display = "none";
@@ -1733,8 +1745,11 @@ class CodeMap {
     }
     if (this.histogramPanel.style.display === "none") {
       this.histogramPanel.style.display = "";
+      this.histogramDirty = true;
       this.sizeHistogramCanvas(window.devicePixelRatio || 1);
     }
+    if (!this.histogramDirty) return;
+    this.histogramDirty = false;
 
     const canvas = this.histogramCanvas;
     const ctx = canvas.getContext("2d");
@@ -1845,6 +1860,7 @@ class CodeMap {
       this.cursor = null;
       this.hoverLabel = null;
       this.hoverEnergy = null;
+      this.overlayDirty = true;
     });
     canvas.style.cursor = "crosshair";
   }
@@ -1883,6 +1899,7 @@ class CodeMap {
     if (!this.meta) return;
     const cursor = this.eventPoint(event);
     this.cursor = cursor;
+    this.overlayDirty = true;
 
     switch (this.interaction) {
       case "left-pressed": {
