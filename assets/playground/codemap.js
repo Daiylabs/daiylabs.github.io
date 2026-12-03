@@ -293,8 +293,10 @@ async function fetchWithProgress(url, onProgress, expectedSize) {
 
   // The CDN serves pre-compressed variants, so Content-Length is the
   // compressed size while the streamed body yields decompressed bytes.
-  // meta.json carries the true uncompressed sizes for the progress bar.
+  // meta.json carries the true uncompressed sizes for the progress bar;
+  // only the strict size check is meaningful with the expected size.
   const total = expectedSize || Number(response.headers.get("Content-Length")) || 0;
+  const strict = expectedSize != null;
   const fraction = total ? (n) => Math.min(1, n / total) : () => 0;
   if (!response.body) {
     onProgress?.(1);
@@ -311,7 +313,7 @@ async function fetchWithProgress(url, onProgress, expectedSize) {
     received += value.length;
     onProgress?.(fraction(received), received, total);
   }
-  if (total && received !== total) {
+  if (strict && total && received !== total) {
     throw new Error(`${url}: expected ${total} bytes, received ${received}`);
   }
 
@@ -524,6 +526,9 @@ class CodeMap {
       }
     });
     this.container.append(controls);
+    // The panels stay hidden while the data is downloading
+    this.controlsEl = controls;
+    this.controlsEl.style.display = "none";
     this.makeDraggable(controls, controls.querySelector(".codemap-handle"));
 
     // Selection status
@@ -534,6 +539,8 @@ class CodeMap {
 
     // Word activation panel
     this.buildWordPanel();
+    this.wordPanelEl = this.container.querySelector(".codemap-word");
+    this.wordPanelEl.style.display = "none";
 
     // Histogram panel
     const histogramPanel = document.createElement("div");
@@ -763,16 +770,22 @@ class CodeMap {
   async load() {
     const base = this.baseUrl;
 
+    // Retry support: completed stages keep their parsed data on the viewer,
+    // so a retry refetches only the files that failed.
     const metaStage = this.stage("map");
-    metaStage.active();
-    const metaResponse = await fetch(`${base}meta.json`);
-    this.meta = await metaResponse.json();
+    if (this.meta) {
+      metaStage.loaded();
+    } else {
+      metaStage.active();
+      const metaResponse = await fetch(`${base}meta.json`);
+      this.meta = await metaResponse.json();
+      metaStage.loaded();
+    }
     const { width, height } = this.meta;
     this.energyCutoff = this.meta.energy_cutoff;
     this.detectorsMinFill = this.meta.detectors_min_fill;
     this.detectorsMinLayer = this.meta.detectors_min_layer;
     this.detectorsMaxLayer = this.meta.detectors_max_layer;
-    metaStage.loaded();
 
     // The progress bar tracks the total across all pending files: sum the
     // expected sizes once, then accumulate received bytes per file.
@@ -791,63 +804,78 @@ class CodeMap {
       this.progressText.textContent = `Downloading… ${percent}%`;
     };
 
+    // Run one stage, skipping the fetch if its data is already parsed.
+    // Completed files count towards the progress bar from the start.
+    const runStage = async (key, fileNames, hasData, fetchAndParse) => {
+      const stage = this.stage(key);
+      if (hasData) {
+        for (const file of fileNames) {
+          this.progressReceived[file] = sizes[file] || 0;
+        }
+        stage.loaded();
+        return;
+      }
+      stage.active();
+      await fetchAndParse();
+      stage.loaded();
+    };
+
     // Tiles: the map becomes visible and navigable here.
-    const tilesStage = this.stage("tiles");
-    tilesStage.active();
-    this.tilesBin = await fetchWithProgress(
-      `${base}tiles.bin`, trackProgress("tiles.bin"), sizes["tiles.bin"],
-    );
-    this.tilesTexture = this.uploadTiles(this.tilesBin, width, height);
-    this.initComposite(width, height);
-    tilesStage.loaded();
-    this.dirty = true;
+    await runStage("tiles", "tiles.bin", this.tilesBin != null, async () => {
+      this.tilesBin = await fetchWithProgress(
+        `${base}tiles.bin`, trackProgress("tiles.bin"), sizes["tiles.bin"],
+      );
+      this.tilesTexture = this.uploadTiles(this.tilesBin, width, height);
+      this.initComposite(width, height);
+      this.dirty = true;
+    });
 
     // Codes: enables click activation.
-    const codesStage = this.stage("activation");
-    codesStage.active();
-    const codesBin = await fetchWithProgress(
-      `${base}codes.bin`, trackProgress("codes.bin"), sizes["codes.bin"],
-    );
-    this.codes = new Uint32Array(codesBin.buffer, codesBin.byteOffset, codesBin.byteLength / 4);
-    this.codesTexture = this.uploadCodes(this.codes, width, height);
-    codesStage.loaded();
+    await runStage("activation", "codes.bin", this.codes != null, async () => {
+      const codesBin = await fetchWithProgress(
+        `${base}codes.bin`, trackProgress("codes.bin"), sizes["codes.bin"],
+      );
+      this.codes = new Uint32Array(codesBin.buffer, codesBin.byteOffset, codesBin.byteLength / 4);
+      this.codesTexture = this.uploadCodes(this.codes, width, height);
+    });
 
     // Detectors: circles and arcs.
-    const detectorsStage = this.stage("detectors");
-    detectorsStage.active();
-    const detectorsBin = await fetchWithProgress(
-      `${base}detectors.bin`,
-      trackProgress("detectors.bin"),
-      sizes["detectors.bin"],
-    );
-    this.detectors = this.parseDetectors(detectorsBin);
-    this.buildDetectorIndex();
-    detectorsStage.loaded();
-    this.dirty = true;
+    await runStage("detectors", "detectors.bin", this.detectors != null, async () => {
+      const detectorsBin = await fetchWithProgress(
+        `${base}detectors.bin`,
+        trackProgress("detectors.bin"),
+        sizes["detectors.bin"],
+      );
+      this.detectors = this.parseDetectors(detectorsBin);
+      this.buildDetectorIndex();
+      this.dirty = true;
+    });
 
     // Labels: hover text.
-    const labelsStage = this.stage("labels");
-    labelsStage.active();
-    const labelsBin = await fetchWithProgress(
-      `${base}labels.bin`, trackProgress("labels.bin"), sizes["labels.bin"],
-    );
-    this.labels = this.parseLabels(labelsBin);
-    labelsStage.loaded();
+    await runStage("labels", "labels.bin", this.labels != null, async () => {
+      const labelsBin = await fetchWithProgress(
+        `${base}labels.bin`, trackProgress("labels.bin"), sizes["labels.bin"],
+      );
+      this.labels = this.parseLabels(labelsBin);
+    });
 
     // Alphabet and token statistics: enable word activation queries.
-    const tokensStage = this.stage("tokens");
-    tokensStage.active();
-    const [alphabetBin, tokensText] = await Promise.all([
-      fetchWithProgress(
-        `${base}alphabet.bin`, trackProgress("alphabet.bin"), sizes["alphabet.bin"],
-      ),
-      fetchWithProgress(
-        `${base}tokens.txt`, trackProgress("tokens.txt"), sizes["tokens.txt"],
-      ).then((bytes) => new TextDecoder().decode(bytes)),
-    ]);
-    this.alphabet = parseAlphabet(alphabetBin);
-    this.tokenBuckets = parseTokens(tokensText);
-    tokensStage.loaded();
+    await runStage("tokens", ["tokens.txt", "alphabet.bin"], this.alphabet != null, async () => {
+      const [alphabetBin, tokensText] = await Promise.all([
+        fetchWithProgress(
+          `${base}alphabet.bin`, trackProgress("alphabet.bin"), sizes["alphabet.bin"],
+        ),
+        fetchWithProgress(
+          `${base}tokens.txt`, trackProgress("tokens.txt"), sizes["tokens.txt"],
+        ).then((bytes) => new TextDecoder().decode(bytes)),
+      ]);
+      this.alphabet = parseAlphabet(alphabetBin);
+      this.tokenBuckets = parseTokens(tokensText);
+    });
+
+    // The viewer is fully usable: reveal the panels.
+    this.controlsEl.style.display = "";
+    this.wordPanelEl.style.display = "";
 
     this.progressEl.remove();
   }

@@ -197,6 +197,7 @@
 
 /* Word activation panel, bottom-left. */
 .codemap-word {
+  position: absolute;
   bottom: 0.5rem;
   left: 0.5rem;
   width: 14rem;
