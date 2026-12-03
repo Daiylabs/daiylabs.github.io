@@ -589,7 +589,10 @@ class CodeMap {
     panel.visible = visible;
     panel.el.style.display = visible ? "" : "none";
     if (panel.button) panel.button.classList.toggle("active", visible);
-    if (visible && name === "histogram") this.histogramDirty = true;
+    if (visible && name === "histogram") {
+      this.histogramDirty = true;
+      this.sizeHistogramCanvas(window.devicePixelRatio || 1);
+    }
     if (visible && name === "word") this.drawWordBarcodes();
   }
 
@@ -1223,12 +1226,12 @@ class CodeMap {
     // The panel is content-sized; give it an explicit width once to break
     // the circular dependency between the panel and canvas sizes. After
     // that the width belongs to the resize grip.
-    const maxWidth = Math.min(Math.round(this.container.clientWidth * 0.45), 560);
+    const maxWidth = Math.min(Math.round(this.container.clientWidth * 0.6), 720);
     if (!this.histogramPanel.style.width) {
       this.histogramPanel.style.width = `${maxWidth}px`;
     }
     const canvas = this.histogramCanvas;
-    const cssWidth = Math.max(160, this.histogramPanel.clientWidth - 6);
+    const cssWidth = Math.max(160, this.histogramPanel.clientWidth - 2);
     const cssHeight = 150;
     if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
       canvas.width = Math.round(cssWidth * dpr);
@@ -1285,6 +1288,13 @@ class CodeMap {
 
     if (this.histogram) {
       this.drawHistogramPanel();
+    } else if (this.histogramPanel) {
+      // No active selection: blank the histogram canvas
+      const canvas = this.histogramCanvas;
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      this.histogramDirty = false;
     }
 
     if (this.dirty) {
@@ -1355,9 +1365,8 @@ class CodeMap {
     } else {
       this.detectorActivation = null;
       this.histogram = null;
-      this.histogramDirty = false;
+      this.histogramDirty = true;
       this.activatedCount = 0;
-      this.histogramPanel.style.display = "none";
     }
   }
 
@@ -1835,17 +1844,9 @@ class CodeMap {
 
   // Port of code_map.rs draw_histogram, rendered into its own panel and
   // scaled to fit the panel width. Redrawn only when the histogram changed
-  // or the canvas was resized.
+  // or the canvas was resized. Visibility is owned by the panel registry.
   drawHistogramPanel() {
-    if (!this.histogram) {
-      this.histogramPanel.style.display = "none";
-      return;
-    }
-    if (this.histogramPanel.style.display === "none") {
-      this.histogramPanel.style.display = "";
-      this.histogramDirty = true;
-      this.sizeHistogramCanvas(window.devicePixelRatio || 1);
-    }
+    if (this.histogramPanel.style.display === "none") return;
     if (!this.histogramDirty) return;
     this.histogramDirty = false;
 
@@ -1865,8 +1866,8 @@ class CodeMap {
 
     const cssWidth = canvas.width / dpr;
     const cssHeight = canvas.height / dpr;
-    const labelsWidth = 64;
-    const x0 = 8;
+    const labelsWidth = 44;
+    const x0 = 4;
     const slotWidth = (cssWidth - labelsWidth - x0 * 2) / len;
     const barWidth = Math.max(1, slotWidth * 0.85);
 
