@@ -77,9 +77,10 @@
   pointer-events: none;
 }
 
-/* Floating panels (controls, histogram). */
+/* Floating panels (controls, histogram, word). */
 .codemap-controls,
-.codemap-histogram {
+.codemap-histogram,
+.codemap-word {
   position: absolute;
   z-index: 2;
   background: rgba(23, 23, 27, 0.85);
@@ -210,9 +211,16 @@
 .codemap-word input[type="text"] {
   background: #17171b;
   border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 0.3rem;
   color: #eee;
   font-size: 0.78rem;
-  padding: 0.2rem 0.4rem;
+  line-height: 1.2;
+  height: 1.7rem;
+  min-height: 0;
+  padding: 0 0.4rem;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
 }
 
 .codemap-word label {
@@ -243,27 +251,26 @@
 
 .codemap-word-row {
   display: flex;
-  align-items: center;
-  gap: 0.4rem;
+  flex-direction: column;
+  gap: 0.15rem;
   cursor: pointer;
   color: #eee;
   white-space: nowrap;
 }
 
-.codemap-word-row:hover {
+.codemap-word-row:hover .codemap-word-label {
   color: #4a9eda;
-}
-
-.codemap-word-barcode {
-  width: 3.5rem;
-  height: 0.4rem;
-  flex: none;
-  image-rendering: pixelated;
 }
 
 .codemap-word-label {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.codemap-word-barcode {
+  width: 100%;
+  height: 0.75rem;
+  image-rendering: pixelated;
 }
 
 .codemap-word-note {

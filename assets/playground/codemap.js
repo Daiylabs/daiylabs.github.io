@@ -639,10 +639,14 @@ class CodeMap {
       return;
     }
 
+    // The history barcode is drawn from the activation histogram once the
+    // composite pass produces it (like nlp-ui Message::DetectorsActivated).
+    this.pendingWord = { word, codes };
     this.setSelection(codes);
-    this.pushWordHistory(word, codes);
   }
 
+  // nlp-ui: histogram slots in reverse order, colored by the detector layer
+  // where the ratio beats the fill limit, black otherwise.
   pushWordHistory(word, codes) {
     // Drop a duplicate of the same word
     this.wordHistoryEl
@@ -653,30 +657,35 @@ class CodeMap {
     row.className = "codemap-word-row";
     row.dataset.word = word;
 
-    const barcode = document.createElement("canvas");
-    barcode.className = "codemap-word-barcode";
-    barcode.width = 128;
-    barcode.height = 8;
-
     const label = document.createElement("span");
     label.className = "codemap-word-label";
-    label.textContent = `${word} (${codes.length})`;
+    label.textContent = word;
 
-    row.append(barcode, label);
+    const barcode = document.createElement("canvas");
+    barcode.className = "codemap-word-barcode";
+    barcode.width = 256;
+    barcode.height = 12;
+
+    const fillLimit = [...this.histogram]
+      .map((slot) => slot.ratio)
+      .sort((a, b) => b - a)[50] ?? 0;
+
+    const ctx = barcode.getContext("2d");
+    const slotWidth = barcode.width / this.histogram.length;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, barcode.width, barcode.height);
+    for (let index = 0; index < this.histogram.length; ++index) {
+      const slot = this.histogram.length - 1 - index; // histogram.iter().rev()
+      const { ratio, layer } = this.histogram[slot];
+      if (ratio <= Math.max(fillLimit, this.detectorsMinFill)) continue;
+      const color = LAYER_COLORS[layerColorIndex(layer)];
+      ctx.fillStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
+      ctx.fillRect(index * slotWidth, 0, Math.max(1, slotWidth - 1), barcode.height);
+    }
+
+    row.append(label, barcode);
     row.title = "Click to activate again";
     row.addEventListener("click", () => this.setSelection(codes));
-
-    // Render the first code as a barcode: white bars for set bits
-    const ctx = barcode.getContext("2d");
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, 128, 8);
-    ctx.fillStyle = "#fff";
-    const bits = codes[0];
-    for (let i = 0; i < 128; ++i) {
-      if ((bits[i >>> 5] >>> (i & 31)) & 1) {
-        ctx.fillRect(i, 0, 1, 8);
-      }
-    }
 
     this.wordHistoryEl.prepend(row);
   }
@@ -1448,6 +1457,14 @@ class CodeMap {
     this.detectorActivationData = arcs;
     this.histogram = histogram;
     this.uploadArcs(arcs);
+
+    // A word query just activated: record it in the history with its
+    // histogram barcode.
+    if (this.pendingWord) {
+      const { word, codes } = this.pendingWord;
+      this.pendingWord = null;
+      this.pushWordHistory(word, codes);
+    }
   }
 
   uploadArcs(arcs) {
