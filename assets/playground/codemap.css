@@ -195,6 +195,80 @@
   margin: 0;
 }
 
+/* Word activation panel, bottom-left. */
+.codemap-word {
+  bottom: 0.5rem;
+  left: 0.5rem;
+  width: 14rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  touch-action: none;
+}
+
+.codemap-word input[type="text"] {
+  background: #17171b;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #eee;
+  font-size: 0.78rem;
+  padding: 0.2rem 0.4rem;
+}
+
+.codemap-word label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  white-space: nowrap;
+  color: #eee;
+}
+
+.codemap-word select {
+  background: #17171b;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #eee;
+  font-size: 0.78rem;
+  padding: 0.1rem 0.4rem;
+  margin: 0;
+}
+
+.codemap-word-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.codemap-word-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  color: #eee;
+  white-space: nowrap;
+}
+
+.codemap-word-row:hover {
+  color: #4a9eda;
+}
+
+.codemap-word-barcode {
+  width: 3.5rem;
+  height: 0.4rem;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.codemap-word-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.codemap-word-note {
+  color: #f66;
+}
+
 /* Selection status, bottom-right. */
 .codemap-selection {
   position: absolute;

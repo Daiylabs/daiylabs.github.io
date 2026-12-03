@@ -5,8 +5,13 @@
 // reproduces model::activate_into_cpu and the detector overlay reproduces
 // activate_detectors + draw_histogram, so the web viewer renders exactly
 // what the desktop application renders for the same data.
+//
+// Word activation: encoder.js ports the nlp-ui word encoder — a query word
+// is tokenized against the exported token statistics and turned into a set
+// of 128-bit selection codes, exactly like the desktop application.
+import { encodeWord, parseAlphabet, parseTokens } from "./encoder.js";
 
-const MAX_SELECTION = 16;
+const MAX_SELECTION = 64;
 const MIN_SCALING = 1.0;
 const MAX_SCALING = 50.0;
 const MIN_CIRCLE_PX = 14.0; // Hide circles whose effective screen radius is smaller
@@ -23,6 +28,7 @@ const VIEW_MODE_ENERGIES = 2;
 // Loading stage keys -> human-readable download category names.
 const STAGE_LABELS = {
   map: "Metadata",
+  tokens: "Alphabet and tokens",
   tiles: "Map colors and energies",
   activation: "Code space vectors",
   detectors: "Detector hierarchy",
@@ -396,6 +402,8 @@ class CodeMap {
     this.detectorsMaxLayer = 1.0;
 
     this.meta = null;
+    this.alphabet = null; // (char, position) -> ColoredCode, for word queries
+    this.tokenBuckets = null; // token statistics, bucketed by 2-char prefix
     this.tilesBin = null; // raw RGBA8 bytes, used for CPU-side energy lookups
     this.codes = null; // Uint32Array, 4 words per cell
     this.labels = null; // { blob, offsets, entryIds, grid }
@@ -523,6 +531,9 @@ class CodeMap {
     this.selectionEl.style.display = "none";
     this.container.append(this.selectionEl);
 
+    // Word activation panel
+    this.buildWordPanel();
+
     // Histogram panel
     const histogramPanel = document.createElement("div");
     histogramPanel.className = "codemap-histogram";
@@ -560,6 +571,101 @@ class CodeMap {
       el.textContent = STAGE_LABELS[name];
       this.stagesEl.append(el);
     }
+  }
+
+  // Word activation: text input -> tokens -> selection codes, with a
+  // history of previously queried words and their codes (like nlp-ui).
+  buildWordPanel() {
+    const panel = document.createElement("div");
+    panel.className = "codemap-word";
+    panel.innerHTML = `
+      <div class="codemap-handle">Word</div>
+      <input type="text" placeholder="query word…" spellcheck="false">
+      <label>Accent
+        <select>
+          <option value="both" selected>Both</option>
+          <option value="prefix">Prefix</option>
+          <option value="suffix">Suffix</option>
+          <option value="fragment">Fragment</option>
+          <option value="full">Full</option>
+        </select>
+      </label>
+      <div class="codemap-word-history"></div>
+    `;
+    const input = panel.querySelector("input");
+    const modeSelect = panel.querySelector("select");
+    const historyEl = panel.querySelector(".codemap-word-history");
+    this.wordHistoryEl = historyEl;
+
+    const submit = () => {
+      const word = input.value;
+      const mode = modeSelect.value;
+      if (!word.trim() || !this.alphabet) return;
+      this.activateWord(word, mode);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        submit();
+      }
+    });
+
+    this.container.append(panel);
+    this.makeDraggable(panel, panel.querySelector(".codemap-handle"));
+  }
+
+  activateWord(word, mode) {
+    if (!this.alphabet || !this.tokenBuckets) return;
+    const codes = encodeWord(word, mode, this.alphabet, this.tokenBuckets);
+    if (codes.length === 0) {
+      this.wordHistoryEl.querySelector(".codemap-word-note")?.remove();
+      const note = document.createElement("div");
+      note.className = "codemap-word-note";
+      note.textContent = `No tokens for “${word}”`;
+      this.wordHistoryEl.prepend(note);
+      return;
+    }
+
+    this.setSelection(codes);
+    this.pushWordHistory(word, codes);
+  }
+
+  pushWordHistory(word, codes) {
+    // Drop a duplicate of the same word
+    this.wordHistoryEl
+      .querySelectorAll(`[data-word="${CSS.escape(word)}"]`)
+      .forEach((el) => el.remove());
+
+    const row = document.createElement("div");
+    row.className = "codemap-word-row";
+    row.dataset.word = word;
+
+    const barcode = document.createElement("canvas");
+    barcode.className = "codemap-word-barcode";
+    barcode.width = 128;
+    barcode.height = 8;
+
+    const label = document.createElement("span");
+    label.className = "codemap-word-label";
+    label.textContent = `${word} (${codes.length})`;
+
+    row.append(barcode, label);
+    row.title = "Click to activate again";
+    row.addEventListener("click", () => this.setSelection(codes));
+
+    // Render the first code as a barcode: white bars for set bits
+    const ctx = barcode.getContext("2d");
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, 128, 8);
+    ctx.fillStyle = "#fff";
+    const bits = codes[0];
+    for (let i = 0; i < 128; ++i) {
+      if ((bits[i >>> 5] >>> (i & 31)) & 1) {
+        ctx.fillRect(i, 0, 1, 8);
+      }
+    }
+
+    this.wordHistoryEl.prepend(row);
   }
 
   toggleFullscreen() {
@@ -656,7 +762,7 @@ class CodeMap {
     // The progress bar tracks the total across all pending files: sum the
     // expected sizes once, then accumulate received bytes per file.
     const sizes = this.meta.sizes ?? {};
-    const files = ["tiles.bin", "codes.bin", "detectors.bin", "labels.bin"];
+    const files = ["tiles.bin", "codes.bin", "detectors.bin", "labels.bin", "tokens.txt", "alphabet.bin"];
     this.progressTotal = files.reduce((sum, f) => sum + (sizes[f] || 0), 0);
     this.progressReceived = {};
 
@@ -712,6 +818,21 @@ class CodeMap {
     );
     this.labels = this.parseLabels(labelsBin);
     labelsStage.loaded();
+
+    // Alphabet and token statistics: enable word activation queries.
+    const tokensStage = this.stage("tokens");
+    tokensStage.active();
+    const [alphabetBin, tokensText] = await Promise.all([
+      fetchWithProgress(
+        `${base}alphabet.bin`, trackProgress("alphabet.bin"), sizes["alphabet.bin"],
+      ),
+      fetchWithProgress(
+        `${base}tokens.txt`, trackProgress("tokens.txt"), sizes["tokens.txt"],
+      ).then((bytes) => new TextDecoder().decode(bytes)),
+    ]);
+    this.alphabet = parseAlphabet(alphabetBin);
+    this.tokenBuckets = parseTokens(tokensText);
+    tokensStage.loaded();
 
     this.progressEl.remove();
   }
