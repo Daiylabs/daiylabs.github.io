@@ -25,14 +25,15 @@ const VIEW_MODE_MIXED = 0;
 const VIEW_MODE_CODES = 1;
 const VIEW_MODE_ENERGIES = 2;
 
-// Loading stage keys -> human-readable download category names.
+// Loading stage keys -> human-readable download category names, in the
+// order the stages are actually loaded.
 const STAGE_LABELS = {
   map: "Metadata",
-  tokens: "Alphabet and tokens",
   tiles: "Map colors and energies",
   activation: "Code space vectors",
   detectors: "Detector hierarchy",
   labels: "Code space labels",
+  tokens: "Alphabet and tokens",
 };
 
 // Must match nlp-ui code_map.rs layer_color
@@ -548,6 +549,11 @@ class CodeMap {
     this.makeDraggable(histogramPanel, histogramPanel.querySelector(".codemap-handle"));
 
     // Progress
+    this.buildProgress();
+  }
+
+  // The loading overlay; rebuilt fresh on Retry.
+  buildProgress() {
     this.progressEl = document.createElement("div");
     this.progressEl.className = "codemap-progress";
     this.progressEl.innerHTML = `
@@ -723,7 +729,16 @@ class CodeMap {
     console.error(error);
     const el = document.createElement("div");
     el.className = "codemap-error";
-    el.textContent = `Failed to load the code map: ${error.message ?? error}`;
+    el.innerHTML = `
+      <div>Failed to load the code map: ${error.message ?? error}</div>
+      <button type="button">Retry</button>
+    `;
+    el.querySelector("button").addEventListener("click", () => {
+      el.remove();
+      this.progressEl.remove();
+      this.buildProgress();
+      this.load().catch((e) => this.showError(e));
+    });
     this.container.append(el);
     this.progressEl.remove();
   }
