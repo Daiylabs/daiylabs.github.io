@@ -229,6 +229,7 @@
 .codemap-controls input[type="range"] {
   width: 7rem;
   height: auto;
+  margin: 0; /* the theme adds large margins to bare inputs */
   appearance: none;
   -webkit-appearance: none;
   background: transparent;
