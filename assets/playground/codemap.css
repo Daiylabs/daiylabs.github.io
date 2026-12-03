@@ -158,41 +158,48 @@
   display: block;
 }
 
-/* Drag handle of a floating panel. */
-.codemap-handle {
-  margin: 0 -0.2rem 0.15rem;
-  padding: 0.15rem 0.3rem;
-  font-size: 0.68rem;
-  letter-spacing: 0.04em;
-  color: #999;
+/* Panel header: drag handle + close button as one bar. */
+.codemap-header {
+  display: flex;
+  align-items: stretch;
+  margin: 0 -0.2rem 0.2rem;
   background: rgba(255, 255, 255, 0.06);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 0.4rem 0.4rem 0 0;
-  user-select: none;
-  touch-action: none;
-  flex: 1;
+  overflow: hidden;
 }
 
-/* Panel header: drag handle + close button. */
-.codemap-header {
-  display: flex;
-  align-items: center;
-  margin: 0 -0.2rem 0.15rem;
+.codemap-handle {
+  flex: 1;
+  padding: 0.18rem 0.3rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: #999;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
 }
 
 .codemap-panel-close {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  padding: 0;
   border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0;
   background: transparent;
   color: #999;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   line-height: 1;
-  padding: 0.15rem 0.3rem;
   cursor: pointer;
 }
 
 .codemap-panel-close:hover {
   color: #fff;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .codemap-controls label,

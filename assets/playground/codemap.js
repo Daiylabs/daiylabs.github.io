@@ -561,6 +561,11 @@ class CodeMap {
     this.makeDraggable(histogramPanel, histogramPanel.querySelector(".codemap-handle"));
     this.makeResizable(histogramPanel, "right", 10);
     this.registerPanel("histogram", histogramPanel, false);
+    // Track panel width changes (resize grip) to re-fit the canvas
+    new ResizeObserver(() => {
+      this.sizeHistogramCanvas(window.devicePixelRatio || 1);
+      this.histogramDirty = true;
+    }).observe(histogramPanel);
 
     // Toolbar with the panel toggle buttons
     this.buildToolbar();
@@ -706,6 +711,10 @@ class CodeMap {
       event.stopPropagation();
       const rect = panel.getBoundingClientRect();
       const containerRect = this.container.getBoundingClientRect();
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const startWidth = rect.width;
+      const startHeight = rect.height;
       const rootFont = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const min = minRem * rootFont;
       const maxWidth = this.container.clientWidth * 0.95;
@@ -713,11 +722,13 @@ class CodeMap {
       grip.setPointerCapture(event.pointerId);
 
       const move = (e) => {
+        // Pure deltas from the drag start, so the size follows the pointer
+        // exactly regardless of where the grip was grabbed.
         if (edge === "bottom") {
           // Bottom-anchored: dragging the grip up increases the height
           const height = Math.max(
             min,
-            Math.min(rect.height + (rect.bottom - e.clientY), maxHeight),
+            Math.min(startHeight + (startY - e.clientY), maxHeight),
           );
           panel.style.height = `${height}px`;
         } else if (edge === "left") {
@@ -726,14 +737,14 @@ class CodeMap {
           panel.style.right = `${containerRect.right - rect.right}px`;
           const width = Math.max(
             min,
-            Math.min(rect.width + (rect.left - e.clientX),
+            Math.min(startWidth + (startX - e.clientX),
                      rect.right - containerRect.left, maxWidth),
           );
           panel.style.width = `${width}px`;
         } else {
           const width = Math.max(
             min,
-            Math.min(rect.width + (e.clientX - rect.left), maxWidth),
+            Math.min(startWidth + (e.clientX - startX), maxWidth),
           );
           panel.style.width = `${width}px`;
         }
@@ -1209,10 +1220,13 @@ class CodeMap {
   // Size the histogram panel canvas to the panel's inner width.
   sizeHistogramCanvas(dpr) {
     if (!this.histogramPanel || this.histogramPanel.style.display === "none") return;
-    // The panel is content-sized; give it an explicit width first to break
-    // the circular dependency between the panel and canvas sizes.
+    // The panel is content-sized; give it an explicit width once to break
+    // the circular dependency between the panel and canvas sizes. After
+    // that the width belongs to the resize grip.
     const maxWidth = Math.min(Math.round(this.container.clientWidth * 0.45), 560);
-    this.histogramPanel.style.width = `${maxWidth}px`;
+    if (!this.histogramPanel.style.width) {
+      this.histogramPanel.style.width = `${maxWidth}px`;
+    }
     const canvas = this.histogramCanvas;
     const cssWidth = Math.max(160, this.histogramPanel.clientWidth - 6);
     const cssHeight = 150;
