@@ -628,6 +628,12 @@ class CodeMap {
     this.container.append(panel);
     this.makeDraggable(panel, panel.querySelector(".codemap-handle"));
     this.makeResizable(panel, 14);
+
+    // Barcodes are drawn at device resolution; redraw them when the panel
+    // is resized so only the bar spacing changes, not their thickness.
+    this.wordBarcodes = [];
+    this.barcodeObserver = new ResizeObserver(() => this.drawWordBarcodes());
+    this.barcodeObserver.observe(panel);
   }
 
   // Resize a floating panel horizontally by dragging its right edge.
@@ -699,31 +705,53 @@ class CodeMap {
 
     const barcode = document.createElement("canvas");
     barcode.className = "codemap-word-barcode";
-    barcode.width = 256;
-    barcode.height = 12;
 
     const fillLimit = [...this.histogram]
       .map((slot) => slot.ratio)
       .sort((a, b) => b - a)[50] ?? 0;
 
-    const ctx = barcode.getContext("2d");
-    const slotWidth = barcode.width / this.histogram.length;
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, barcode.width, barcode.height);
-    for (let index = 0; index < this.histogram.length; ++index) {
-      const slot = this.histogram.length - 1 - index; // histogram.iter().rev()
-      const { ratio, layer } = this.histogram[slot];
-      if (ratio <= Math.max(fillLimit, this.detectorsMinFill)) continue;
-      const color = LAYER_COLORS[layerColorIndex(layer)];
-      ctx.fillStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
-      ctx.fillRect(index * slotWidth, 0, Math.max(1, slotWidth - 1), barcode.height);
-    }
+    const colors = this.histogram.map(({ ratio, layer }) => {
+      if (ratio <= Math.max(fillLimit, this.detectorsMinFill)) return null;
+      return LAYER_COLORS[layerColorIndex(layer)];
+    });
 
     row.append(label, barcode);
     row.title = "Click to activate again";
     row.addEventListener("click", () => this.setSelection(codes));
 
     this.wordHistoryEl.prepend(row);
+    this.wordBarcodes.push({ canvas: barcode, colors });
+    this.drawWordBarcodes();
+  }
+
+  // Redraw every history barcode at the current panel width and device
+  // pixel ratio. Slot colors are fixed; only the spacing follows the width.
+  drawWordBarcodes() {
+    if (!this.wordBarcodes) return;
+    const dpr = window.devicePixelRatio || 1;
+    const slots = 256;
+    for (const { canvas, colors } of this.wordBarcodes) {
+      if (!canvas.isConnected) continue;
+      const cssWidth = canvas.clientWidth || canvas.parentElement?.clientWidth || 0;
+      if (cssWidth === 0) continue;
+      const width = Math.round(cssWidth * dpr);
+      const height = Math.round(canvas.clientHeight * dpr) || 12;
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+
+      const ctx = canvas.getContext("2d");
+      const slotWidth = width / slots;
+      // nlp-ui draws bar = slot width minus a 1px gap, at least 1px
+      const barWidth = Math.max(1, slotWidth - dpr);
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, width, height);
+      for (let index = 0; index < slots; ++index) {
+        const color = colors[slots - 1 - index]; // histogram.iter().rev()
+        if (!color) continue;
+        ctx.fillStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
+        ctx.fillRect(index * slotWidth, 0, barWidth, height);
+      }
+    }
   }
 
   toggleFullscreen() {

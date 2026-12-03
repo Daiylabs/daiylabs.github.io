@@ -297,9 +297,9 @@
 }
 
 .codemap-word-barcode {
+  display: block;
   width: 100%;
   height: 0.75rem;
-  image-rendering: pixelated;
 }
 
 .codemap-word-note {
