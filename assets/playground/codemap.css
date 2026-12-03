@@ -202,6 +202,8 @@
   bottom: 0.5rem;
   left: 0.5rem;
   width: 14rem;
+  height: max-content;
+  max-height: calc(100% - 1rem);
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -245,8 +247,35 @@
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  max-height: 12rem;
+  min-height: 0;
+  max-height: 14rem;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+.codemap-word-history::-webkit-scrollbar {
+  width: 6px;
+}
+
+.codemap-word-history::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.codemap-word-history::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 3px;
+}
+
+/* Horizontal resize grip on the right edge of the word panel. */
+.codemap-resize-grip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 100%;
+  cursor: ew-resize;
+  touch-action: none;
 }
 
 .codemap-word-row {

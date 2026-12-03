@@ -614,7 +614,9 @@ class CodeMap {
       const word = input.value;
       const mode = modeSelect.value;
       if (!word.trim() || !this.alphabet) return;
-      this.activateWord(word, mode);
+      if (this.activateWord(word, mode)) {
+        input.value = "";
+      }
     };
     input.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
@@ -625,10 +627,43 @@ class CodeMap {
 
     this.container.append(panel);
     this.makeDraggable(panel, panel.querySelector(".codemap-handle"));
+    this.makeResizable(panel, 14);
+  }
+
+  // Resize a floating panel horizontally by dragging its right edge.
+  // `minRem` is the minimal width in rem.
+  makeResizable(panel, minRem) {
+    const grip = document.createElement("div");
+    grip.className = "codemap-resize-grip";
+    panel.append(grip);
+
+    grip.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const startWidth = panel.getBoundingClientRect().width;
+      const startX = event.clientX;
+      const rootFont = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const maxWidth = this.container.clientWidth * 0.95;
+      grip.setPointerCapture(event.pointerId);
+
+      const move = (e) => {
+        const width = Math.max(
+          minRem * rootFont,
+          Math.min(startWidth + e.clientX - startX, maxWidth),
+        );
+        panel.style.width = `${width}px`;
+      };
+      const up = () => {
+        grip.removeEventListener("pointermove", move);
+        grip.removeEventListener("pointerup", up);
+      };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", up);
+    });
   }
 
   activateWord(word, mode) {
-    if (!this.alphabet || !this.tokenBuckets) return;
+    if (!this.alphabet || !this.tokenBuckets) return false;
     const codes = encodeWord(word, mode, this.alphabet, this.tokenBuckets);
     if (codes.length === 0) {
       this.wordHistoryEl.querySelector(".codemap-word-note")?.remove();
@@ -636,13 +671,14 @@ class CodeMap {
       note.className = "codemap-word-note";
       note.textContent = `No tokens for “${word}”`;
       this.wordHistoryEl.prepend(note);
-      return;
+      return false;
     }
 
     // The history barcode is drawn from the activation histogram once the
     // composite pass produces it (like nlp-ui Message::DetectorsActivated).
     this.pendingWord = { word, codes };
     this.setSelection(codes);
+    return true;
   }
 
   // nlp-ui: histogram slots in reverse order, colored by the detector layer
@@ -715,10 +751,12 @@ class CodeMap {
       const containerRect = this.container.getBoundingClientRect();
       const panelRect = panel.getBoundingClientRect();
 
-      // Switch to explicit left/top so the panel can move freely
+      // Switch to explicit left/top so the panel can move freely; drop the
+      // opposite anchors so the box does not stretch between them
       panel.style.left = `${panelRect.left - containerRect.left}px`;
       panel.style.top = `${panelRect.top - containerRect.top}px`;
       panel.style.right = "auto";
+      panel.style.bottom = "auto";
 
       const offX = event.clientX - panelRect.left;
       const offY = event.clientY - panelRect.top;
