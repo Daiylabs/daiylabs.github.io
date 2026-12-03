@@ -22,7 +22,7 @@ const VIEW_MODE_ENERGIES = 2;
 
 // Loading stage keys -> human-readable download category names.
 const STAGE_LABELS = {
-  map: "Map metadata",
+  map: "Metadata",
   tiles: "Map colors and energies",
   activation: "Code space vectors",
   detectors: "Detector hierarchy",
@@ -540,7 +540,7 @@ class CodeMap {
     this.progressEl = document.createElement("div");
     this.progressEl.className = "codemap-progress";
     this.progressEl.innerHTML = `
-      <div>Downloading data… 0%</div>
+      <div>Downloading… 0%</div>
       <div class="codemap-progress-track"><div class="codemap-progress-bar"></div></div>
       <div class="codemap-stages"></div>
     `;
@@ -667,7 +667,7 @@ class CodeMap {
       const overall = this.progressTotal ? done / this.progressTotal : 0;
       const percent = Math.round(overall * 100);
       this.progressBar.style.width = `${percent}%`;
-      this.progressText.textContent = `Downloading data… ${percent}%`;
+      this.progressText.textContent = `Downloading… ${percent}%`;
     };
 
     // Tiles: the map becomes visible and navigable here.
