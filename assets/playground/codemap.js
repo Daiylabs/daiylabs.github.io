@@ -498,7 +498,7 @@ class CodeMap {
       <button type="button">Fullscreen</button>
     `;
     const [modeSelect, cutoffInput, opacityInput, clearButton, fullscreenButton] =
-      controls.querySelectorAll("select, input, button");
+      controls.querySelectorAll(":scope > label select, :scope > label input, :scope > button");
     modeSelect.addEventListener("change", () => {
       this.viewMode = Number(modeSelect.value);
       this.dirty = true;
