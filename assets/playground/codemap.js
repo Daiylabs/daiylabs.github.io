@@ -719,7 +719,6 @@ class CodeMap {
     });
 
     row.append(label, barcode);
-    row.title = "Click to activate again";
     row.addEventListener("click", () => this.setSelection(codes));
 
     this.wordHistoryEl.prepend(row);
