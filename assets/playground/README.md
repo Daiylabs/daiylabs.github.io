@@ -18,6 +18,14 @@ Data lives at `https://media.daiylabs.com/playground/morph-ru/`:
 | codes.bin       | 50 MB  | 25 MB  |
 | detectors.bin   | 10 MB  | 3.6 MB |
 | labels.bin      | 104 MB | 26 MB  |
+| tokens.txt      | 15 MB  | 4 MB   |
+| alphabet.bin    | 122 KB | 85 KB  |
+
+`tokens.txt` is the token statistics ("token weight energy" lines, the same
+format `ModelState::load_trie` reads) used by the word query: the browser
+tokenizes the input word against it. `alphabet.bin` is the exported
+`(char, position) -> colored code` alphabet in a compact format parsed by
+`encoder.js`.
 
 `meta.json` carries the uncompressed sizes (`sizes`) used as the progress
 bar total: the CDN serves the pre-compressed `.gz` variants, so
@@ -33,7 +41,7 @@ From the `grad` workspace:
         ~/work/daiylabs.com/assets/playground/data/morph-ru \
         --name morph-ru
     cd ~/work/daiylabs.com/assets/playground/data/morph-ru
-    gzip -k -9 *.bin
+    gzip -k -9 *.bin *.txt
 
 ## Uploading to the CDN
 
@@ -71,9 +79,12 @@ The viewer loads in stages and shows a progress bar:
 3. `activation` — codes texture; click activation becomes available
 4. `detectors` — circles/arcs/histogram
 5. `labels` — hover text
+6. `tokens` — alphabet and token statistics; word activation becomes
+   available (the word panel queries are disabled until it completes)
 
 A missing optional stage degrades gracefully (e.g. no labels yet → hover
-shows only the energy readout).
+shows only the energy readout; no tokens yet → the word panel ignores
+queries).
 
 ## Cache versioning
 
