@@ -705,6 +705,9 @@ class CodeMap {
 
     const barcode = document.createElement("canvas");
     barcode.className = "codemap-word-barcode";
+    // Inline sizing so the barcode geometry never depends on external CSS
+    barcode.style.width = "100%";
+    barcode.style.height = "0.75rem";
 
     const fillLimit = [...this.histogram]
       .map((slot) => slot.ratio)
@@ -735,7 +738,13 @@ class CodeMap {
       const cssWidth = canvas.clientWidth || canvas.parentElement?.clientWidth || 0;
       if (cssWidth === 0) continue;
       const width = Math.round(cssWidth * dpr);
-      const height = Math.round(canvas.clientHeight * dpr) || 12;
+      // Fixed 0.75rem CSS height, resolved from the root font size: never
+      // read the layout height back, or the canvas aspect ratio feeds into
+      // itself and the barcode grows on every redraw.
+      const cssHeight = 0.75 * parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      );
+      const height = Math.round(cssHeight * dpr);
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
 
