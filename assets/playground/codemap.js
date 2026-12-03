@@ -1165,7 +1165,18 @@ class CodeMap {
       });
     }
 
-    if (this.compositeDirty && this.tilesTexture) {
+    this.redraw();
+
+    this.drawOverlay();
+  }
+
+  // Render the pending state synchronously. Called from the rAF loop and
+  // directly on selection changes: a click must update the map even when
+  // the browser throttles the animation loop for an unfocused window.
+  redraw() {
+    if (!this.tilesTexture) return;
+
+    if (this.compositeDirty) {
       this.renderActivation();
       this.compositeDirty = false;
       this.dirty = true;
@@ -1175,13 +1186,11 @@ class CodeMap {
       this.drawHistogramPanel();
     }
 
-    if (this.dirty && this.tilesTexture) {
+    if (this.dirty) {
       this.renderMap();
       this.renderDetectors();
       this.dirty = false;
     }
-
-    this.drawOverlay();
   }
 
   renderActivation() {
@@ -1651,6 +1660,7 @@ class CodeMap {
   selectionDirty() {
     this.compositeDirty = true;
     this.updateSelectionUi();
+    this.redraw();
   }
 
   updateSelectionUi() {
