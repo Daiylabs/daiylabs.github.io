@@ -86,18 +86,19 @@
   background: rgba(23, 23, 27, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 0.4rem;
-  padding: 0 0.6rem 0.6rem;
+  padding: 0 0.2rem 0.2rem;
   color: #eee;
   font-size: 0.78rem;
 }
 
 .codemap-controls {
   top: 0.5rem;
-  left: 0.5rem;
+  left: 3.4rem;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.35rem;
   max-width: 14rem;
+  padding: 0 0.2rem 0.2rem;
 }
 
 .codemap-histogram {
@@ -105,6 +106,7 @@
   right: 0.5rem;
   max-width: none;
   touch-action: none;
+  padding: 0 0.2rem 0.2rem;
 }
 
 .codemap-histogram canvas {
@@ -112,10 +114,54 @@
   width: 100%;
 }
 
+/* Vertical toolbar with panel toggle buttons, top-left. */
+.codemap-toolbar {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  background: rgba(23, 23, 27, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.4rem;
+  padding: 0.15rem;
+}
+
+.codemap-tool {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.3rem;
+  background: transparent;
+  color: #999;
+  cursor: pointer;
+}
+
+.codemap-tool:hover {
+  color: #eee;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.codemap-tool.active {
+  color: #fff;
+  background: rgba(74, 158, 218, 0.85);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.codemap-tool svg {
+  display: block;
+}
+
 /* Drag handle of a floating panel. */
 .codemap-handle {
-  margin: 0 -0.6rem 0.4rem;
-  padding: 0.25rem 0.6rem;
+  margin: 0 -0.2rem 0.15rem;
+  padding: 0.15rem 0.3rem;
   font-size: 0.68rem;
   letter-spacing: 0.04em;
   color: #999;
@@ -124,6 +170,29 @@
   border-radius: 0.4rem 0.4rem 0 0;
   user-select: none;
   touch-action: none;
+  flex: 1;
+}
+
+/* Panel header: drag handle + close button. */
+.codemap-header {
+  display: flex;
+  align-items: center;
+  margin: 0 -0.2rem 0.15rem;
+}
+
+.codemap-panel-close {
+  flex: none;
+  border: none;
+  background: transparent;
+  color: #999;
+  font-size: 0.8rem;
+  line-height: 1;
+  padding: 0.15rem 0.3rem;
+  cursor: pointer;
+}
+
+.codemap-panel-close:hover {
+  color: #fff;
 }
 
 .codemap-controls label,
@@ -244,11 +313,11 @@
 }
 
 .codemap-word-history {
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
   min-height: 0;
-  max-height: 14rem;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
@@ -267,15 +336,35 @@
   border-radius: 3px;
 }
 
-/* Horizontal resize grip on the right edge of the word panel. */
+/* Resize grips on floating panel edges. */
 .codemap-resize-grip {
   position: absolute;
+  touch-action: none;
+  z-index: 1;
+}
+
+.codemap-resize-grip.right {
   top: 0;
   right: 0;
   width: 10px;
   height: 100%;
   cursor: ew-resize;
-  touch-action: none;
+}
+
+.codemap-resize-grip.left {
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 100%;
+  cursor: ew-resize;
+}
+
+.codemap-resize-grip.bottom {
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 8px;
+  cursor: ns-resize;
 }
 
 .codemap-word-row {

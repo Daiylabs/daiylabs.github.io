@@ -430,6 +430,8 @@ class CodeMap {
     this.wheelAnchor = null;
 
     this.running = false;
+
+    this.panels = {}; // floating panels: element, toolbar button, visibility
   }
 
   start() {
@@ -479,7 +481,10 @@ class CodeMap {
     const controls = document.createElement("div");
     controls.className = "codemap-controls";
     controls.innerHTML = `
-      <div class="codemap-handle">Controls</div>
+      <div class="codemap-header">
+        <div class="codemap-handle">Controls</div>
+        <button type="button" class="codemap-panel-close">×</button>
+      </div>
       <label>Mode
         <select>
           <option value="0" selected>Mixed</option>
@@ -528,10 +533,8 @@ class CodeMap {
       }
     });
     this.container.append(controls);
-    // The panels stay hidden while the data is downloading
-    this.controlsEl = controls;
-    this.controlsEl.style.display = "none";
     this.makeDraggable(controls, controls.querySelector(".codemap-handle"));
+    this.registerPanel("controls", controls, true);
 
     // Selection status
     this.selectionEl = document.createElement("div");
@@ -541,24 +544,70 @@ class CodeMap {
 
     // Word activation panel
     this.buildWordPanel();
-    this.wordPanelEl = this.container.querySelector(".codemap-word");
-    this.wordPanelEl.style.display = "none";
 
     // Histogram panel
     const histogramPanel = document.createElement("div");
     histogramPanel.className = "codemap-histogram";
     histogramPanel.innerHTML = `
-      <div class="codemap-handle">Output code</div>
+      <div class="codemap-header">
+        <div class="codemap-handle">Output code</div>
+        <button type="button" class="codemap-panel-close">×</button>
+      </div>
       <canvas></canvas>
     `;
-    histogramPanel.style.display = "none";
     this.histogramPanel = histogramPanel;
     this.histogramCanvas = histogramPanel.querySelector("canvas");
     this.container.append(histogramPanel);
     this.makeDraggable(histogramPanel, histogramPanel.querySelector(".codemap-handle"));
+    this.makeResizable(histogramPanel, "right", 10);
+    this.registerPanel("histogram", histogramPanel, false);
+
+    // Toolbar with the panel toggle buttons
+    this.buildToolbar();
 
     // Progress
     this.buildProgress();
+  }
+
+  // Register a floating panel: visibility state + close button. Only the
+  // controls panel is visible by default.
+  registerPanel(name, el, visible) {
+    this.panels[name] = { el, button: null, visible };
+    el.style.display = visible ? "" : "none";
+    el.querySelector(".codemap-panel-close")
+      .addEventListener("click", () => this.togglePanel(name, false));
+  }
+
+  // Show/hide a panel and keep its toolbar button in sync.
+  togglePanel(name, visible = !this.panels[name].visible) {
+    const panel = this.panels[name];
+    panel.visible = visible;
+    panel.el.style.display = visible ? "" : "none";
+    if (panel.button) panel.button.classList.toggle("active", visible);
+    if (visible && name === "histogram") this.histogramDirty = true;
+    if (visible && name === "word") this.drawWordBarcodes();
+  }
+
+  // Vertical toolbar in the top-left corner: one toggle button per panel.
+  buildToolbar() {
+    const icons = {
+      controls: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>`,
+      histogram: `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="2" y="6" width="2" height="12"/><rect x="5.5" y="6" width="1" height="12"/><rect x="8" y="6" width="3" height="12"/><rect x="12.5" y="6" width="1.5" height="12"/><rect x="15.5" y="6" width="2.5" height="12"/><rect x="19.5" y="6" width="1" height="12"/><rect x="21.5" y="6" width="1" height="12"/></svg>`,
+      word: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h12"/><path d="M9 5v10"/><path d="M18.5 5v14"/><path d="M17 5h3"/><path d="M17 19h3"/></svg>`,
+    };
+
+    const toolbar = document.createElement("div");
+    toolbar.className = "codemap-toolbar";
+    for (const name of ["controls", "histogram", "word"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "codemap-tool" + (this.panels[name].visible ? " active" : "");
+      button.innerHTML = icons[name];
+      button.addEventListener("click", () => this.togglePanel(name));
+      toolbar.append(button);
+      this.panels[name].button = button;
+    }
+    this.container.append(toolbar);
   }
 
   // The loading overlay; rebuilt fresh on Retry.
@@ -594,7 +643,10 @@ class CodeMap {
     const panel = document.createElement("div");
     panel.className = "codemap-word";
     panel.innerHTML = `
-      <div class="codemap-handle">Word</div>
+      <div class="codemap-header">
+        <div class="codemap-handle">Word</div>
+        <button type="button" class="codemap-panel-close">×</button>
+      </div>
       <input type="text" placeholder="query word…" spellcheck="false">
       <label>Accent
         <select>
@@ -629,7 +681,10 @@ class CodeMap {
 
     this.container.append(panel);
     this.makeDraggable(panel, panel.querySelector(".codemap-handle"));
-    this.makeResizable(panel, 14);
+    this.makeResizable(panel, "right", 14);
+    this.makeResizable(panel, "left", 14);
+    this.makeResizable(panel, "bottom", 8);
+    this.registerPanel("word", panel, false);
 
     // Barcodes are drawn at device resolution; redraw them when the panel
     // is resized so only the bar spacing changes, not their thickness.
@@ -638,28 +693,50 @@ class CodeMap {
     this.barcodeObserver.observe(panel);
   }
 
-  // Resize a floating panel horizontally by dragging its right edge.
-  // `minRem` is the minimal width in rem.
-  makeResizable(panel, minRem) {
+  // Resize a floating panel by dragging an edge grip.
+  // edge: "right" | "left" adjusts the width, "bottom" the height.
+  // `minRem` is the minimal size in rem.
+  makeResizable(panel, edge, minRem) {
     const grip = document.createElement("div");
-    grip.className = "codemap-resize-grip";
+    grip.className = `codemap-resize-grip ${edge}`;
     panel.append(grip);
 
     grip.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      const startWidth = panel.getBoundingClientRect().width;
-      const startX = event.clientX;
+      const rect = panel.getBoundingClientRect();
+      const containerRect = this.container.getBoundingClientRect();
       const rootFont = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const min = minRem * rootFont;
       const maxWidth = this.container.clientWidth * 0.95;
+      const maxHeight = this.container.clientHeight * 0.95;
       grip.setPointerCapture(event.pointerId);
 
       const move = (e) => {
-        const width = Math.max(
-          minRem * rootFont,
-          Math.min(startWidth + e.clientX - startX, maxWidth),
-        );
-        panel.style.width = `${width}px`;
+        if (edge === "bottom") {
+          // Bottom-anchored: dragging the grip up increases the height
+          const height = Math.max(
+            min,
+            Math.min(rect.height + (rect.bottom - e.clientY), maxHeight),
+          );
+          panel.style.height = `${height}px`;
+        } else if (edge === "left") {
+          // Fix the right edge and grow leftwards
+          panel.style.left = "auto";
+          panel.style.right = `${containerRect.right - rect.right}px`;
+          const width = Math.max(
+            min,
+            Math.min(rect.width + (rect.left - e.clientX),
+                     rect.right - containerRect.left, maxWidth),
+          );
+          panel.style.width = `${width}px`;
+        } else {
+          const width = Math.max(
+            min,
+            Math.min(rect.width + (e.clientX - rect.left), maxWidth),
+          );
+          panel.style.width = `${width}px`;
+        }
       };
       const up = () => {
         grip.removeEventListener("pointermove", move);
@@ -964,9 +1041,10 @@ class CodeMap {
       this.tokenBuckets = parseTokens(tokensText);
     });
 
-    // The viewer is fully usable: reveal the panels.
-    this.controlsEl.style.display = "";
-    this.wordPanelEl.style.display = "";
+    // The viewer is fully usable: reveal the panels per their visibility.
+    for (const { el, visible } of Object.values(this.panels)) {
+      el.style.display = visible ? "" : "none";
+    }
 
     this.progressEl.remove();
   }
@@ -1136,7 +1214,7 @@ class CodeMap {
     const maxWidth = Math.min(Math.round(this.container.clientWidth * 0.45), 560);
     this.histogramPanel.style.width = `${maxWidth}px`;
     const canvas = this.histogramCanvas;
-    const cssWidth = Math.max(160, this.histogramPanel.clientWidth - 20);
+    const cssWidth = Math.max(160, this.histogramPanel.clientWidth - 6);
     const cssHeight = 150;
     if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
       canvas.width = Math.round(cssWidth * dpr);
