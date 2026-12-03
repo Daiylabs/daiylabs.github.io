@@ -45,7 +45,10 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: url("thumbnail.jpg") center / cover no-repeat;
+  background-image: var(--codemap-thumbnail, none);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
   opacity: 0.9;
 }
 

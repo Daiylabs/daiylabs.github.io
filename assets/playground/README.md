@@ -1,25 +1,40 @@
 # Code map viewer assets
 
-The viewer (`codemap.js` + `codemap.css`) is loaded by the playground page
-(`playground.typ` embeds a `#codemap-app` container; the theme's
+The viewer (`codemap.js` + `codemap.css`) is loaded by the playground applet
+pages (each page embeds a `#codemap-app` container; the theme's
 `js/playground.js` bootstraps it, the same pattern as the vendored
 PhotoSwipe). Until the user clicks *Open interactive map*, the widget shows
-the static figure (`thumbnail.jpg`, generated from the gallery's
-`ru-layout-final.png`); the data files are then fetched from the CDN.
+the static map thumbnail (`thumbs/<name>.jpg`, rendered from the exported
+`tiles.bin` by `scripts/render-codemap-thumb.py`); the data files are then
+fetched from the CDN.
+
+Every applet page passes its own data location and thumbnail on the
+container: `data-base` is the CDN directory (required) and `data-thumbnail`
+is the intro image. `playground.typ` is the catalogue that links the applet
+pages.
+
+## Applets
+
+| page                        | CDN directory       | thumbnail                  |
+|-----------------------------|---------------------|----------------------------|
+| `playground/morph-ru/`      | `playground/morph-ru/` | `thumbs/morph-ru.jpg`   |
+| `playground/pharma-ru/`     | `playground/pharma-ru/` | `thumbs/pharma-ru.jpg` |
 
 ## CDN layout
 
-Data lives at `https://media.daiylabs.com/playground/morph-ru/`:
+Data lives at `https://media.daiylabs.com/playground/<name>/`:
 
 | file            | raw    | gzip   |
 |-----------------|--------|--------|
-| meta.json       | 429 B  | –      |
+| meta.json       | –      | –      |
 | tiles.bin       | 12 MB  | 7.6 MB |
 | codes.bin       | 50 MB  | 25 MB  |
 | detectors.bin   | 10 MB  | 3.6 MB |
 | labels.bin      | 104 MB | 26 MB  |
 | tokens.txt      | 15 MB  | 4 MB   |
 | alphabet.bin    | 122 KB | 85 KB  |
+
+(the sizes are the morph-ru export; pharma-ru is much smaller, ~8 MB raw)
 
 `tokens.txt` is the token statistics ("token weight energy" lines, the same
 format `ModelState::load_trie` reads) used by the word query: the browser
@@ -31,17 +46,23 @@ tokenizes the input word against it. `alphabet.bin` is the exported
 bar total: the CDN serves the pre-compressed `.gz` variants, so
 `Content-Length` is the compressed size, not what the browser decompresses.
 
-## Exporting a new version
+## Exporting a new dataset
 
 From the `grad` workspace:
 
     cargo build -p codemap-export --release
     ./target/release/codemap-export \
-        ~/work/data/data-new-codes-5frag \
-        ~/work/daiylabs.com/assets/playground/data/morph-ru \
-        --name morph-ru
-    cd ~/work/daiylabs.com/assets/playground/data/morph-ru
+        ~/work/data/<model-dir> \
+        ~/work/daiylabs.com/assets/playground/data/<name> \
+        --name <name>
+    cd ~/work/daiylabs.com/assets/playground/data/<name>
     gzip -k -9 *.bin *.txt
+
+Render the catalogue thumbnail (exactly what the viewer renders) and upload:
+
+    python3 scripts/render-codemap-thumb.py \
+        assets/playground/data/<name>/tiles.bin \
+        assets/playground/thumbs/<name>.jpg --size 1200
 
 ## Uploading to the CDN
 
@@ -51,7 +72,7 @@ local for testing. See `docs/media-share.md` for the full runbook.
     rsync -rtv --no-owner --no-group \
       --chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r \
       ./*.gz ./meta.json \
-      root@5.222.11.226:/data/media/playground/morph-ru/
+      root@5.222.11.226:/data/media/playground/<name>/
 
 nginx on `site-hel1-1` serves them with:
 
@@ -67,8 +88,8 @@ nginx on `site-hel1-1` serves them with:
 
 `data/` is **git-ignored**. While working locally, `calepin compile` copies
 `data/` into `_site/assets/` (the `[static] include = ["assets/**"]` rule),
-which keeps local preview working, but the committed page points at the CDN
-(`data-base` in `playground.typ`).
+which keeps local preview working, but the committed pages point at the CDN
+(`data-base` on each `#codemap-app` container).
 
 ## Loading stages
 
@@ -89,4 +110,4 @@ queries).
 ## Cache versioning
 
 Because responses are immutable, publish new data under a new directory
-(`morph-ru-v2`) and update `data-base` in `playground.typ`.
+(`<name>-v2`) and update `data-base` on the applet's page.

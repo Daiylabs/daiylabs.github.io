@@ -7,8 +7,8 @@
   const container = document.getElementById("codemap-app");
   if (!container) return;
 
-  const source = new URL("assets/playground/codemap.js", document.baseURI).href;
-  const stylesheet = new URL("assets/playground/codemap.css", document.baseURI).href;
+  const source = new URL("/assets/playground/codemap.js", document.baseURI).href;
+  const stylesheet = new URL("/assets/playground/codemap.css", document.baseURI).href;
 
   // Load the stylesheet before the first render to avoid a flash of unstyled
   // content; the module is imported afterwards.

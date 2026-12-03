@@ -389,10 +389,14 @@ export function initCodeMap(container) {
 class CodeMap {
   constructor(container) {
     this.container = container;
-    // The CDN base is the production location; a data-base attribute on the
-    // container overrides it (local testing).
-    this.baseUrl =
-      container.dataset.base || "https://media.daiylabs.com/playground/morph-ru/";
+    // The data base is required: every applet page passes its own CDN
+    // directory (e.g. https://media.daiylabs.com/playground/morph-ru/).
+    // The thumbnail is optional but every applet page sets one.
+    this.baseUrl = container.dataset.base;
+    if (!this.baseUrl) {
+      throw new Error("the code map container needs a data-base attribute");
+    }
+    this.thumbnail = container.dataset.thumbnail || null;
 
     // Transform: translation in unscaled pixels, scaling in [MIN, MAX].
     // Formulas are identical to nlp-ui CodeMap::State.
@@ -441,11 +445,19 @@ class CodeMap {
     this.buildIntro();
   }
 
-  // Intro state: show the static map figure with an Open button; the heavy
-  // data files are fetched from the CDN only once the user asks for them.
+  // Intro state: show the per-applet thumbnail with an Open button; the
+  // heavy data files are fetched from the CDN only once the user asks for
+  // them. The thumbnail comes from the data-thumbnail attribute on the
+  // container (both applet pages set it).
   buildIntro() {
     const intro = document.createElement("div");
     intro.className = "codemap-intro";
+    if (this.thumbnail) {
+      intro.style.setProperty(
+        "--codemap-thumbnail",
+        `url("${new URL(this.thumbnail, document.baseURI).href}")`,
+      );
+    }
 
     const button = document.createElement("button");
     button.type = "button";
