@@ -20,6 +20,15 @@ const VIEW_MODE_MIXED = 0;
 const VIEW_MODE_CODES = 1;
 const VIEW_MODE_ENERGIES = 2;
 
+// Loading stage keys -> human-readable download category names.
+const STAGE_LABELS = {
+  map: "Map metadata",
+  tiles: "Map colors and energies",
+  activation: "Code space vectors",
+  detectors: "Detector hierarchy",
+  labels: "Code space labels",
+};
+
 // Must match nlp-ui code_map.rs layer_color
 const LAYER_COLORS = [
   [128, 128, 128], // < 0.5
@@ -488,11 +497,14 @@ class CodeMap {
     clearButton.addEventListener("click", () => this.setSelection([]));
     fullscreenButton.addEventListener("click", () => this.toggleFullscreen());
 
-    // Esc already exits the native fullscreen; keep the label in sync.
+    // Esc already exits the native fullscreen; keep the label in sync and
+    // recenter the view when leaving fullscreen (as with a middle click).
     document.addEventListener("fullscreenchange", () => {
-      fullscreenButton.textContent = document.fullscreenElement
+      const fullscreen = document.fullscreenElement === this.container;
+      fullscreenButton.textContent = fullscreen
         ? "Exit fullscreen"
         : "Fullscreen";
+      if (!fullscreen) this.recenterView();
     });
     document.addEventListener("keydown", (event) => {
       if (
@@ -528,14 +540,26 @@ class CodeMap {
     this.progressEl = document.createElement("div");
     this.progressEl.className = "codemap-progress";
     this.progressEl.innerHTML = `
-      <div>Loading code map…</div>
+      <div>Downloading data… 0%</div>
       <div class="codemap-progress-track"><div class="codemap-progress-bar"></div></div>
       <div class="codemap-stages"></div>
     `;
     this.progressBar = this.progressEl.querySelector(".codemap-progress-bar");
     this.progressText = this.progressEl.querySelector("div");
     this.stagesEl = this.progressEl.querySelector(".codemap-stages");
+    this.renderStages();
     this.container.append(this.progressEl);
+  }
+
+  // All category bullets exist from the start, so the layout never jumps.
+  renderStages() {
+    for (const name of Object.keys(STAGE_LABELS)) {
+      const el = document.createElement("span");
+      el.className = "stage pending";
+      el.dataset.stage = name;
+      el.textContent = STAGE_LABELS[name];
+      this.stagesEl.append(el);
+    }
   }
 
   toggleFullscreen() {
@@ -544,6 +568,13 @@ class CodeMap {
     } else {
       this.container.requestFullscreen();
     }
+  }
+
+  // Reset the view to the default centered state (same as a middle click).
+  recenterView() {
+    this.transform.translation = { x: 0, y: 0 };
+    this.transform.scaling = 1.0;
+    this.dirty = true;
   }
 
   // Drag a floating panel by its handle bar.
@@ -592,26 +623,18 @@ class CodeMap {
   }
 
   stage(name) {
-    let el = this.stagesEl.querySelector(`[data-stage="${name}"]`);
-    if (!el) {
-      el = document.createElement("span");
-      el.className = "stage";
-      el.dataset.stage = name;
-      el.textContent = name;
-      this.stagesEl.append(el);
-    }
+    const label = STAGE_LABELS[name] ?? name;
+    const el = this.stagesEl.querySelector(`[data-stage="${name}"]`);
     return {
       active: () => {
+        el.classList.remove("pending");
         el.classList.add("active");
-        this.progressText.textContent = `Loading ${name}…`;
-      },
-      progress: (fraction) => {
-        this.progressBar.style.width = `${Math.round(fraction * 100)}%`;
+        el.textContent = label;
       },
       loaded: () => {
         el.classList.remove("active");
         el.classList.add("loaded");
-        this.progressBar.style.width = "0%";
+        el.textContent = label;
       },
     };
   }
@@ -630,12 +653,28 @@ class CodeMap {
     this.detectorsMaxLayer = this.meta.detectors_max_layer;
     metaStage.loaded();
 
-    // Tiles: the map becomes visible and navigable here.
+    // The progress bar tracks the total across all pending files: sum the
+    // expected sizes once, then accumulate received bytes per file.
     const sizes = this.meta.sizes ?? {};
+    const files = ["tiles.bin", "codes.bin", "detectors.bin", "labels.bin"];
+    this.progressTotal = files.reduce((sum, f) => sum + (sizes[f] || 0), 0);
+    this.progressReceived = {};
+
+    // Callback factory for fetchWithProgress: reports global byte progress.
+    const trackProgress = (file) => (fraction, received, total) => {
+      this.progressReceived[file] = total ? received : 0;
+      const done = files.reduce((sum, f) => sum + (this.progressReceived[f] || 0), 0);
+      const overall = this.progressTotal ? done / this.progressTotal : 0;
+      const percent = Math.round(overall * 100);
+      this.progressBar.style.width = `${percent}%`;
+      this.progressText.textContent = `Downloading data… ${percent}%`;
+    };
+
+    // Tiles: the map becomes visible and navigable here.
     const tilesStage = this.stage("tiles");
     tilesStage.active();
     this.tilesBin = await fetchWithProgress(
-      `${base}tiles.bin`, (f) => tilesStage.progress(f), sizes["tiles.bin"],
+      `${base}tiles.bin`, trackProgress("tiles.bin"), sizes["tiles.bin"],
     );
     this.tilesTexture = this.uploadTiles(this.tilesBin, width, height);
     this.initComposite(width, height);
@@ -646,7 +685,7 @@ class CodeMap {
     const codesStage = this.stage("activation");
     codesStage.active();
     const codesBin = await fetchWithProgress(
-      `${base}codes.bin`, (f) => codesStage.progress(f), sizes["codes.bin"],
+      `${base}codes.bin`, trackProgress("codes.bin"), sizes["codes.bin"],
     );
     this.codes = new Uint32Array(codesBin.buffer, codesBin.byteOffset, codesBin.byteLength / 4);
     this.codesTexture = this.uploadCodes(this.codes, width, height);
@@ -657,7 +696,7 @@ class CodeMap {
     detectorsStage.active();
     const detectorsBin = await fetchWithProgress(
       `${base}detectors.bin`,
-      (f) => detectorsStage.progress(f),
+      trackProgress("detectors.bin"),
       sizes["detectors.bin"],
     );
     this.detectors = this.parseDetectors(detectorsBin);
@@ -669,7 +708,7 @@ class CodeMap {
     const labelsStage = this.stage("labels");
     labelsStage.active();
     const labelsBin = await fetchWithProgress(
-      `${base}labels.bin`, (f) => labelsStage.progress(f), sizes["labels.bin"],
+      `${base}labels.bin`, trackProgress("labels.bin"), sizes["labels.bin"],
     );
     this.labels = this.parseLabels(labelsBin);
     labelsStage.loaded();

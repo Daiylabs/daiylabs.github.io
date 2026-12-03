@@ -245,25 +245,45 @@
   transition: width 0.15s;
 }
 
-/* Loading stage ticks. */
+/* Loading stage bullets: each category appears when its download starts
+   and stays as a ✓ bullet once completed. */
 .codemap-stages {
   display: flex;
-  gap: 0.8rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
   font-size: 0.72rem;
+  color: #999;
+  min-height: 2rem;
+}
+
+/* The bullet is a ::before marker on every row (transparent for pending
+   items) so all labels stay aligned across states. */
+.codemap-stages .stage::before {
+  content: "•";
+  display: inline-block;
+  width: 1.4em;
+  visibility: hidden;
+}
+
+.codemap-stages .stage.active::before,
+.codemap-stages .stage.loaded::before {
+  visibility: visible;
+}
+
+.codemap-stages .stage.loaded::before {
+  content: "✓";
+}
+
+.codemap-stages .stage.pending {
   color: #999;
 }
 
-.codemap-stages .stage {
-  opacity: 0.35;
-}
-
 .codemap-stages .stage.active {
-  opacity: 1;
   color: #4a9eda;
 }
 
 .codemap-stages .stage.loaded {
-  opacity: 1;
   color: #7fc97f;
 }
 
