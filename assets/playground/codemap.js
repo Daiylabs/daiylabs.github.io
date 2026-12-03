@@ -878,13 +878,19 @@ class CodeMap {
     const files = ["tiles.bin", "codes.bin", "detectors.bin", "labels.bin", "tokens.txt", "alphabet.bin"];
     this.progressTotal = files.reduce((sum, f) => sum + (sizes[f] || 0), 0);
     this.progressReceived = {};
+    this.progressKnown = {};
 
     // Callback factory for fetchWithProgress: reports global byte progress.
+    // When meta.json does not carry a size for a file, the Content-Length
+    // fallback (compressed size) is used, so the denominator grows as files
+    // are discovered and the percent is clamped at 100.
     const trackProgress = (file) => (fraction, received, total) => {
       this.progressReceived[file] = total ? received : 0;
+      this.progressKnown[file] = Math.max(this.progressKnown[file] || 0, total || 0);
+      const known = files.reduce(
+        (sum, f) => sum + Math.max(sizes[f] || 0, this.progressKnown[f] || 0), 0);
       const done = files.reduce((sum, f) => sum + (this.progressReceived[f] || 0), 0);
-      const overall = this.progressTotal ? done / this.progressTotal : 0;
-      const percent = Math.round(overall * 100);
+      const percent = known ? Math.min(100, Math.round((done / known) * 100)) : 0;
       this.progressBar.style.width = `${percent}%`;
       this.progressText.textContent = `Downloading… ${percent}%`;
     };
