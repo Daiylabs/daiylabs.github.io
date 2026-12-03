@@ -494,11 +494,9 @@ class CodeMap {
       </label>
       <label>Cutoff <input type="range" min="0" max="0.6" step="0.01" value="0.24"></label>
       <label>Detectors <input type="range" min="0" max="1" step="0.05" value="${this.detectorsOpacity}"></label>
-      <button type="button">Clear selection</button>
-      <button type="button">Fullscreen</button>
-    `;
-    const [modeSelect, cutoffInput, opacityInput, clearButton, fullscreenButton] =
-      controls.querySelectorAll(":scope > label select, :scope > label input, :scope > button");
+    `; // Clear selection / fullscreen moved to the toolbar
+    const [modeSelect, cutoffInput, opacityInput] =
+      controls.querySelectorAll(":scope > label select, :scope > label input");
     modeSelect.addEventListener("change", () => {
       this.viewMode = Number(modeSelect.value);
       this.dirty = true;
@@ -512,16 +510,14 @@ class CodeMap {
       this.detectorsOpacity = Number(opacityInput.value);
       this.dirty = true;
     });
-    clearButton.addEventListener("click", () => this.setSelection([]));
-    fullscreenButton.addEventListener("click", () => this.toggleFullscreen());
 
-    // Esc already exits the native fullscreen; keep the label in sync and
-    // recenter the view when leaving fullscreen (as with a middle click).
+    // Esc already exits the native fullscreen; keep the toolbar button in
+    // sync and recenter the view when leaving fullscreen (middle click).
     document.addEventListener("fullscreenchange", () => {
       const fullscreen = document.fullscreenElement === this.container;
-      fullscreenButton.textContent = fullscreen
-        ? "Exit fullscreen"
-        : "Fullscreen";
+      if (this.fullscreenButton) {
+        this.fullscreenButton.classList.toggle("active", fullscreen);
+      }
       if (!fullscreen) this.recenterView();
     });
     document.addEventListener("keydown", (event) => {
@@ -602,6 +598,8 @@ class CodeMap {
       controls: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>`,
       histogram: `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="2" y="6" width="2" height="12"/><rect x="5.5" y="6" width="1" height="12"/><rect x="8" y="6" width="3" height="12"/><rect x="12.5" y="6" width="1.5" height="12"/><rect x="15.5" y="6" width="2.5" height="12"/><rect x="19.5" y="6" width="1" height="12"/><rect x="21.5" y="6" width="1" height="12"/></svg>`,
       word: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h12"/><path d="M9 5v10"/><path d="M18.5 5v14"/><path d="M17 5h3"/><path d="M17 19h3"/></svg>`,
+      clear: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
+      fullscreen: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5"/><path d="M15 4h5v5"/><path d="M20 15v5h-5"/><path d="M9 20H4v-5"/></svg>`,
     };
 
     const toolbar = document.createElement("div");
@@ -615,6 +613,22 @@ class CodeMap {
       toolbar.append(button);
       this.panels[name].button = button;
     }
+
+    // Action buttons: clear selection and fullscreen
+    const clearButton = document.createElement("button");
+    clearButton.type = "button";
+    clearButton.className = "codemap-tool";
+    clearButton.innerHTML = icons.clear;
+    clearButton.addEventListener("click", () => this.setSelection([]));
+    toolbar.append(clearButton);
+
+    this.fullscreenButton = document.createElement("button");
+    this.fullscreenButton.type = "button";
+    this.fullscreenButton.className = "codemap-tool";
+    this.fullscreenButton.innerHTML = icons.fullscreen;
+    this.fullscreenButton.addEventListener("click", () => this.toggleFullscreen());
+    toolbar.append(this.fullscreenButton);
+
     this.container.append(toolbar);
   }
 
@@ -1155,7 +1169,8 @@ class CodeMap {
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-    this.activationReadback = new Uint8Array(width * height);
+    // RGBA readback: Firefox rejects RED reads from an R8 attachment
+    this.activationReadback = new Uint8Array(width * height * 4);
     this.compositeDirty = true;
   }
 
@@ -1232,7 +1247,7 @@ class CodeMap {
     }
     const canvas = this.histogramCanvas;
     const cssWidth = Math.max(160, this.histogramPanel.clientWidth - 2);
-    const cssHeight = 150;
+    const cssHeight = 105;
     if (canvas.width !== Math.round(cssWidth * dpr) || canvas.height !== Math.round(cssHeight * dpr)) {
       canvas.width = Math.round(cssWidth * dpr);
       canvas.height = Math.round(cssHeight * dpr);
@@ -1355,7 +1370,7 @@ class CodeMap {
     // Read back activation values for the CPU-side detector pass
     gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
     gl.readBuffer(gl.COLOR_ATTACHMENT1);
-    gl.readPixels(0, 0, width, height, gl.RED, gl.UNSIGNED_BYTE, this.activationReadback);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, this.activationReadback);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.readBuffer(gl.BACK);
     gl.activeTexture(gl.TEXTURE0);
@@ -1627,7 +1642,7 @@ class CodeMap {
     for (let y = 0; y < height; ++y) {
       const row = y * width * 4;
       for (let x = 0; x < width; ++x) {
-        const a = activation[y * width + x];
+        const a = activation[(y * width + x) * 4];
         if (a < byteCutoff) continue;
 
         const aFloat = a / 255;
@@ -1871,8 +1886,8 @@ class CodeMap {
     const slotWidth = (cssWidth - labelsWidth - x0 * 2) / len;
     const barWidth = Math.max(1, slotWidth * 0.85);
 
-    const top = 14;
-    const barMax = cssHeight - top - 34; // room for the presence strip
+    const top = 8;
+    const barMax = cssHeight - top - 28; // room for the presence strip
     const baseline = top + barMax;
 
     // baseline
@@ -2169,7 +2184,7 @@ class CodeMap {
     this.hoverCell = cell;
     this.hoverLabel = this.labelAt(cell.x, cell.y) ?? null;
     this.hoverEnergy = this.selection.length > 0 && this.activationReadback
-      ? this.activationReadback[cell.y * this.meta.width + cell.x] / 255
+      ? this.activationReadback[(cell.y * this.meta.width + cell.x) * 4] / 255
       : v / 255;
   }
 }

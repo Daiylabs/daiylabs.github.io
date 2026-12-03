@@ -83,7 +83,7 @@
 .codemap-word {
   position: absolute;
   z-index: 2;
-  background: rgba(23, 23, 27, 0.85);
+  background: #17171b;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 0.4rem;
   padding: 0 0.2rem 0.2rem;
@@ -167,6 +167,11 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 0.4rem 0.4rem 0 0;
   overflow: hidden;
+}
+
+.codemap-tool,
+.codemap-panel-close {
+  margin: 0;
 }
 
 .codemap-handle {
