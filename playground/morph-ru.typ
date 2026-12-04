@@ -1,7 +1,8 @@
-#set document(title: [Playground: Tatoeba morphology (ru)])
+#set document(title: [Tatoeba morphology (ru)])
 #metadata((
-  title: "Playground: Tatoeba morphology (ru)",
+  title: "Tatoeba morphology (ru)",
   translation_key: "playground-morph-ru",
+  summary: "Tokenization and primary coding of natural text",
   description: "The code space from our first paper: every point is a code laid out on a two-dimensional map of Russian morphology.",
 )) <website-metadata>
 
@@ -18,6 +19,8 @@ structure and brightness encodes local energy.
   selection.
 - Hover a point to see the code it holds.
 - The word panel accepts a query word and activates the region of its tokens.
+- Try entering these or other common words to see their activation: 
+  красивая, красота, прекрасный, предельный.
 
 #html.elem("div", attrs: (
   id: "codemap-app",
