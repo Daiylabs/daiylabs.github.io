@@ -1,6 +1,6 @@
-#set document(title: [Playground: Pharma descriptions])
+#set document(title: [Playground: Pharma morphology (ru)])
 #metadata((
-  title: "Playground: Pharma descriptions",
+  title: "Playground: Pharma morphology (ru)",
   translation_key: "playground-pharma-ru",
   description: "A code space learned from Russian pharmaceutical descriptions: instructions for use, indications, and contraindications.",
 )) <website-metadata>

@@ -1,6 +1,6 @@
-#set document(title: [Playground: Russian morphology])
+#set document(title: [Playground: Tatoeba morphology (ru)])
 #metadata((
-  title: "Playground: Russian morphology",
+  title: "Playground: Tatoeba morphology (ru)",
   translation_key: "playground-morph-ru",
   description: "The code space from our first paper: every point is a code laid out on a two-dimensional map of Russian morphology.",
 )) <website-metadata>

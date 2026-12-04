@@ -11,6 +11,8 @@ Interactive experiments and figures from our research live here, so you can
 poke at the ideas instead of just reading about them.
 
 #cards(columns: 3)[
-  #card("playground/morph-ru/", "/assets/playground/thumbs/morph-ru.jpg", "Russian morphology")
-  #card("playground/pharma-ru/", "/assets/playground/thumbs/pharma-ru.jpg", "Pharma descriptions")
+  #card("playground/morph-ru/", "/assets/playground/thumbs/morph-ru.jpg", "Tatoeba morphology (ru)")
+  #card("playground/pharma-ru/", "/assets/playground/thumbs/pharma-ru.jpg", "Pharma morphology (ru)")
+  #card("playground/vision-ventral/", "/assets/playground/thumbs/v1-test.png", "Vision Encoder (ventral only)")
+  // #card("playground/vision-positional/", "/assets/playground/thumbs/v1-mnist-gray.png", "Vision Encoder (positional)")
 ]
