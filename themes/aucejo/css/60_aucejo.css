@@ -1518,6 +1518,18 @@ html[data-theme="dark"] .mx-pub-type.is-chapter { color: #f0b54a; }
   border-radius: 0.2rem;
 }
 
+.mx-contact-item__icon--pin {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  color: var(--calepin-color-muted);
+  border-radius: 0;
+}
+
+.mx-contact-item__name {
+  color: var(--calepin-color-text);
+}
+
 .mx-contact-item__icon--at {
   display: inline-flex;
   align-items: center;

@@ -9,6 +9,7 @@
 #import "/_lib/team.typ": intro
 
 #intro("ds", "Dmitriy Shabanov", (
+  ("Location", "pin", "", "Tashkent, Uzbekistan"),
   ("Email", "-", "mailto:ds@daiylabs.com", "ds@daiylabs.com"),
   ("Telegram", "t.me", "https://t.me/username", "@username"),
   ("LinkedIn", "linkedin.com", "https://www.linkedin.com/in/username", "linkedin.com/in/username"),
