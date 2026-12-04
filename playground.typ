@@ -13,6 +13,6 @@ poke at the ideas instead of just reading about them.
 #cards(columns: 3)[
   #card("playground/morph-ru.html", "/assets/playground/thumbs/morph-ru.jpg", "Tatoeba morphology (ru)")
   #card("playground/pharma-ru.html", "/assets/playground/thumbs/pharma-ru.jpg", "Pharma morphology (ru)")
-  #card("playground/vision-ventral.html", "/assets/playground/thumbs/v1-test.png", "Vision Encoder (ventral only)")
+  #card("playground/vision-ventral.html", "/assets/playground/thumbs/v1-test.png", "Vision encoder (ventral only)")
   // #card("playground/vision-positional/", "/assets/playground/thumbs/v1-mnist-gray.png", "Vision Encoder (positional)")
 ]

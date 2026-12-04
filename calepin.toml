@@ -39,10 +39,6 @@ exclude = ["assets/images/grad-color.png", "assets/photoswipe/README.md"]
 include = ["posts/*.typ", "papers/**/*.typ"]
 exclude = ["_lib/**", "scripts/**"]
 
-# [[menus.main]]
-# target = "index.typ"
-# label = "Home"
-
 [[menus.main]]
 target = "blog.typ"
 label = "Blog"
@@ -61,11 +57,7 @@ label = "Playground"
 
 [[menus.main]]
 target = "team.typ"
-label = "Team"
-
-[[menus.main]]
-target = "contacts.typ"
-label = "Contacts"
+label = "Team and Contacts"
 
 [[footer.item]]
 target = "https://vincentarelbundock.github.io/calepin"

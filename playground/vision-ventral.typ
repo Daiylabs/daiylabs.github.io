@@ -1,6 +1,6 @@
-#set document(title: [Vision Encoder (ventral only)])
+#set document(title: [Vision encoder (ventral only)])
 #metadata((
-  title: "Vision Encoder (ventral only)",
+  title: "Vision encoder (ventral only)",
   translation_key: "playground-vision-ventral",
   summary: "Primary coding of visual stimuli",
   description: "A code space learned from natural images by the ventral-stream part of the vision encoder. Interactive map coming soon.",
