@@ -24,6 +24,8 @@ preliminary layout through several rounds of code fixes and re-layouts.
 
 #calepin.elements.callout(kind: "note", title: none)[
   Check out figure *e* in every group, they are the most detailed and beautiful.
+
+  For interactive experience check out end result in #link("/playground/morph-ru.html")[the Playground].
 ]
 
 == Preliminary layout
