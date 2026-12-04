@@ -1488,9 +1488,7 @@ html[data-theme="dark"] .mx-pub-type.is-chapter { color: #f0b54a; }
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 1.5rem;
-  border: 3px solid var(--calepin-color-background);
-  box-shadow: var(--mx-shadow-hover);
+  border-radius: 0.5rem;
 }
 
 .mx-person__body {
