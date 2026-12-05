@@ -22,11 +22,11 @@
 
 IT-generalist with about 30 years of experience. Linux enthusiast, systems and electrical engineer.
 
-I was born in Almaty, Kazakhstan. At the age of 10 I started poking around with soviet clones of IBM PC. There was no Internet back then, I had few toys and a lot of free time. All together, probably predetermined my life as a computer geek and engineer. I had very few Russian books on the computer science, so I was kinda forced to learn English on my own.
+I was born in Almaty, Kazakhstan. At the age of 10 I started poking around with soviet clones of IBM PC. There was no Internet back then, I had few toys and a lot of free time. All together, probably, predetermined my life as a computer geek and engineer. I had very few Russian books on the computer science, so I was kinda forced to learn English on my own.
 
-Over the years I messed with nearly everything in the field of systems engineering including OS, compilers and type theory, virtual machines, video broadcasting, navigation algoritms, distributed systems and networking, embedded microcontrollers and FPGAs.
+Over the years I messed with nearly everything in the field of systems engineering including OS, compilers and type theory, virtual machines, video broadcasting, navigation algoritms, distributed systems and networking, embedded electronics, processor microarchitecture and FPGAs.
 
-I was always interested in anything related to computers and human knowledge, be it science or art. Anatomy, neuroscience and immunology were my hobbies for a long time. Nicholls's "From Neuron to Brain" and Dettmer's "Immune" books are my all time favourites.
+I was always interested in anything related to human knowledge, be it science or art. Anatomy, neuroscience and immunology were my hobbies for a long time. Nicholls's "From Neuron to Brain" and Dettmer's "Immune" books are my all time favourites.
 
 My obsession with computer and human languages, and, surprisingly, music, caused me to think a lot about the process of gaining knowledge itself. I tried to find the very origins of _meaning_ and how our feelings change from "I have no idea what is going on" to "Oh, I think, I know!".
 
