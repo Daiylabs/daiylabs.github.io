@@ -30,4 +30,4 @@ I was always interested in anything related to computers and human knowledge, be
 
 My obsession with computer and human languages, and, surprisingly, music, caused me to think a lot about the process of gaining knowledge itself. I tried to find the very origins of _meaning_ and how our feelings change from "I have no idea what is going on" to "Oh, I think, I know!".
 
-About 15 years ago I met Dmitriy Shabanov who was already in a team that was working on the very same set of problems I was interested it. That's when our collab started that resulted in a lot of discussions and, eventually, this site.
+About 15 years ago I met Dmitriy Shabanov who was already in a team that was working on the very same set of problems I was interested it. That's when our collab started which resulted in many years of discussions, experiments, and, eventually, this site.
