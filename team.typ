@@ -8,8 +8,9 @@
 
 #import "/_lib/publications.typ": *
 
-We are still putting this page together. It will introduce the people behind
-Daiy Labs, what each of us works on, and where we come from.
+We are the people behind Daiy Labs. We will be glad to answer any questions or share details of our research.
+
+If you would like to join our team, offer your help, or just ask something, feel free to do so. Our contacts are at your service.
 
 #cards(columns: 3)[
   #card(
