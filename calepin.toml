@@ -30,6 +30,10 @@ role = ["Independent research group", "Machine learning & intelligence"]
 tagline = "We are an independent group of researchers approaching machine learning, natural and artificial intelligence from a different angle."
 copyright = "© 2025-2026 Daiy Labs"
 
+# Self-hosted Umami analytics. The partial renders nothing when the ID is empty.
+umami_script_url = "https://stats.daiylabs.com/script.js"
+umami_website_id = "134e3372-ca96-4646-9c57-5ad901c684b1"
+
 [static]
 include = ["assets/**"]
 # Keep sources and notes in the repo without publishing them.

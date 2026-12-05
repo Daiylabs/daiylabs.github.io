@@ -141,6 +141,17 @@ The workflow pins Typst 0.15.1 and Calepin 0.0.63 to match the local
 toolchain. To deploy without changing the source, run the **Deploy to GitHub
 Pages** workflow manually from the Actions tab.
 
+## Analytics
+
+Visitor analytics are self-hosted with
+[Umami](https://umami.is) at
+[stats.daiylabs.com](https://stats.daiylabs.com), on the same Hetzner host as
+the media share. The tracker is injected on every page by
+`themes/aucejo/partials/analytics.html` and controlled from `[store]` in
+`calepin.toml` (`umami_script_url`, `umami_website_id`); clear the website ID
+to disable it. The service, DNS record, backups, and runbook are documented in
+[`docs/analytics.md`](docs/analytics.md).
+
 ## Media share
 
 Static media files are served from a Hetzner Storage Box at
