@@ -48,16 +48,25 @@
   ]
 }
 
-/// One layout video: a native player served from the media share.
+/// One layout video: a gallery card that opens a native player in the
+/// PhotoSwipe lightbox.
 /// - name:     base filename of the video (".mp4" is appended)
-/// - note:     caption shown under the player
+/// - note:     caption shown under the card and in the lightbox
 /// - chapters: load a WebVTT chapter track named "<name>.vtt" next to the video
 #let video(name, note: none, chapters: false) = {
   let base = "https://media.daiylabs.com/gallery/layout/" + name
-  html.elem("figure", attrs: (class: "mx-gallery__video"))[
+  html.elem("a", attrs: (
+    href: calepin.url(base + ".mp4"),
+    class: "mx-gallery__item mx-gallery__item--video",
+    "data-pswp-type": "video",
+    "data-pswp-width": "1000",
+    "data-pswp-height": "1000",
+    "aria-label": "Open video " + name,
+  ))[
     #html.elem("video", attrs: (
       src: calepin.url(base + ".mp4"),
-      controls: "",
+      muted: "",
+      playsinline: "",
       preload: "metadata",
       crossorigin: "anonymous",
       width: "1000",
@@ -71,7 +80,8 @@
       ))
     }
     #if note != none [
-      #html.elem("figcaption", attrs: (class: "mx-gallery__video-note"))[#note]
+      #html.elem("span", attrs: (class: "mx-gallery__note"))[#note]
+      #html.elem("span", attrs: (class: "mx-gallery__caption-src"))[#note]
     ]
   ]
 }

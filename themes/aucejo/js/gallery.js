@@ -37,6 +37,50 @@
           padding: { top: 40, bottom: 80, left: 20, right: 20 },
         });
 
+        // Videos: create a native player for the fullscreen viewer.
+        lightbox.on("contentInit", ({ content }) => {
+          if (content.type !== "video") return;
+          const video = document.createElement("video");
+          video.src = content.data.src;
+          video.controls = true;
+          video.playsInline = true;
+          video.preload = "metadata";
+          // Carry chapter tracks from the item's preview player into the
+          // fullscreen one so chapter seeking keeps working.
+          const src = content.data.element?.querySelector("video track");
+          if (src) {
+            const track = document.createElement("track");
+            track.kind = "chapters";
+            track.src = src.src;
+            track.label = src.label || "Chapters";
+            video.appendChild(track);
+          }
+          content.element = video;
+        });
+
+        lightbox.on("contentActivate", ({ content }) => {
+          if (content.type === "video") {
+            content.element?.play()?.catch(() => {});
+          }
+        });
+
+        lightbox.on("contentDeactivate", ({ content }) => {
+          if (content.type === "video") content.element?.pause();
+        });
+
+        lightbox.on("close", () => {
+          lightbox.pswp?.slides?.forEach((slide) => {
+            if (slide.content?.type === "video") slide.content.element?.pause();
+          });
+        });
+
+        // Wheel-zoom has no meaning for videos.
+        lightbox.addFilter(
+          "isContentZoomable",
+          (isZoomable, content) =>
+            content.type === "video" ? false : isZoomable,
+        );
+
         lightbox.on("zoomPanUpdate", () => {
           const pswp = lightbox.pswp;
           if (!pswp?.element) return;
