@@ -2,9 +2,17 @@
 #metadata((
   title: "Vision encoder (ventral only)",
   translation_key: "playground-vision-ventral",
-  summary: "Primary coding of visual stimuli",
+  summary: "Primary structural coding of visual stimuli",
   description: "A code space learned from natural images by the ventral-stream part of the vision encoder. Interactive map coming soon.",
 )) <website-metadata>
+
+This entry is being prepared: the vision encoder has not been exported for the web viewer yet, and the interactive map will appear here once it is. This example would show the ventral stream encoder. Dorsal stream encoder is in the works, and would also appear in the playground once done.
+
+This model is designed to build its own visual vocabulary and use it to yield structural embeddings of visual stimuli of the MNIST dataset. Overall this is somewhat similar to how convolutional neural nets work, but with a few notable exceptions.
+
+First of all, we are not using backprop for training. The model is trained layer by layer. Second, similar to morphology space, the model contains actual memories of stimuli fragments, not their averaged representation. Also, this model is encoding the "what" part of the stimulus, not "where". That's why internally we call it a ventral stream, although this analogy is somewhat loose.
+
+Check out #link("https://github.com/qwertukg/DAMP/")[Daniil's repository] with this and other experiments. For now here's a few spoilers of code space structure and inference process:
 
 #html.elem("img", attrs: (
   src: calepin.url("https://github.com/qwertukg/DAMP/raw/main/docs/readme/maps-60000.png"),
@@ -14,9 +22,12 @@
   decoding: "async",
 ))
 
-This entry is being prepared: the vision encoder has not been exported for the web viewer yet, and the interactive map
-will appear here once it is.
+#html.elem("video", attrs: (
+  src: calepin.url("https://media.daiylabs.com/gallery/vision/mnist-ventral.mp4"),
+  controls: "",
+  preload: "metadata",
+  width: "3426",
+  height: "976",
+  style: "width: 100%; height: auto; display: block; aspect-ratio: 3426 / 976; margin: 1em 0;",
+))
 
-This example would show the ventral stream encoder. Dorsal stream encoder is in the works, and would also appear in the playground once done. In the meantime, the image above shows the current state of things.
-
-Also check out #link("https://github.com/qwertukg/DAMP/")[Daniil's repository] with this and other experiments.
