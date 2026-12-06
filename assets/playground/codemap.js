@@ -21,6 +21,21 @@ const MIN_CIRCLE_PX = 14.0; // Hide circles whose effective screen radius is sma
 // 0.22 => ~1.16x per notch, so the full zoom range takes ~20 notches.
 const WHEEL_ZOOM_PER_LINE = 0.22;
 
+// Discrete transform changes (wheel detents, drag-zoom frames, recenter)
+// are eased over ZOOM_ANIM_MS instead of snapping. If a transition cannot
+// hold ZOOM_ANIM_MIN_FPS, eased zooms are disabled for the session and the
+// instant behavior is restored.
+const ZOOM_ANIM_MS = 180;
+const ZOOM_ANIM_MIN_FPS = 25;
+
+// Frame gaps above this are stalls (backgrounded tab, machine freeze), not
+// slow rendering: skip the fallback measurement when they occur.
+const ZOOM_ANIM_MAX_FRAME_GAP = 250;
+
+// A wheel event delivering at least this many lines is a detent (classic
+// mouse wheel); smaller deltas come from trackpads and smooth wheels.
+const WHEEL_DETENT_LINES = 0.5;
+
 const VIEW_MODE_MIXED = 0;
 const VIEW_MODE_CODES = 1;
 const VIEW_MODE_ENERGIES = 2;
@@ -57,6 +72,10 @@ const DETECTOR_COLORS = [
   [0, 0, 200],
   [128, 0, 128],
 ];
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
 
 function layerColorIndex(layer) {
   if (layer >= 0.85) return 6;
@@ -432,6 +451,11 @@ class CodeMap {
 
     this.wheelDebt = 0;
     this.wheelAnchor = null;
+    this.wheelDiscrete = false; // a detent arrived since the last flush
+
+    // Eased zoom transition state (see ZOOM_ANIM_* above).
+    this.zoomAnim = null;
+    this.zoomAnimEnabled = true;
 
     this.running = false;
 
@@ -891,9 +915,7 @@ class CodeMap {
 
   // Reset the view to the default centered state (same as a middle click).
   recenterView() {
-    this.transform.translation = { x: 0, y: 0 };
-    this.transform.scaling = 1.0;
-    this.dirty = true;
+    this.beginTransformAnimation({ translation: { x: 0, y: 0 }, scaling: 1.0 });
   }
 
   // Drag a floating panel by its handle bar.
@@ -1231,6 +1253,13 @@ class CodeMap {
       this.glCanvas.height = height;
       this.overlayCanvas.width = width;
       this.overlayCanvas.height = height;
+      // A running zoom transition was computed for the old viewport; snap
+      // it to its destination rather than re-deriving it.
+      if (this.zoomAnim) {
+        this.transform.scaling = this.zoomAnim.toScaling;
+        this.transform.translation = { ...this.zoomAnim.toTranslation };
+        this.zoomAnim = null;
+      }
       this.dirty = true;
       this.overlayDirty = true;
     }
@@ -1289,11 +1318,31 @@ class CodeMap {
 
     if (this.wheelDebt !== 0 && this.meta) {
       const lines = Math.max(-6, Math.min(6, this.wheelDebt));
+      const discrete = this.wheelDiscrete;
       this.wheelDebt = 0;
-      this.applyWheelZoom(lines, this.wheelAnchor ?? {
+      this.wheelDiscrete = false;
+      const cursor = this.wheelAnchor ?? {
         x: this.glCanvas.width / 2,
         y: this.glCanvas.height / 2,
-      });
+      };
+      if (discrete) {
+        // Wheel detents get an eased transition; retargets bake the
+        // interpolated state first, so rapid notches never jump.
+        const target = this.wheelTargetTransform(lines, cursor, this.transform);
+        if (target) this.beginTransformAnimation(target);
+      } else {
+        // Smooth input (trackpads) never animates; drop any transition.
+        this.zoomAnim = null;
+        this.applyWheelZoom(lines, cursor);
+      }
+    }
+
+    if (this.zoomAnim) {
+      const now = performance.now();
+      this.zoomAnim.frames += 1;
+      this.zoomAnim.last = now;
+      this.stepZoomAnim(now);
+      this.dirty = true;
     }
 
     this.redraw();
@@ -2002,6 +2051,8 @@ class CodeMap {
 
   onPointerDown(event) {
     if (!this.meta) return;
+    // A grab interrupts any running zoom transition.
+    this.zoomAnim = null;
     if (event.button === 1) event.preventDefault();
     this.glCanvas.setPointerCapture(event.pointerId);
     const point = this.eventPoint(event);
@@ -2011,9 +2062,7 @@ class CodeMap {
       this.pressPosition = point;
       this.zoomFrame = { x: 0, y: 0 };
     } else if (event.button === 1) {
-      this.transform.translation = { x: 0, y: 0 };
-      this.transform.scaling = 1.0;
-      this.dirty = true;
+      this.recenterView();
     } else if (event.button === 2) {
       this.interaction = "right-pressed";
       this.pressPosition = point;
@@ -2070,6 +2119,10 @@ class CodeMap {
   onPointerUp(event) {
     if (!this.meta) return;
     const cursor = this.eventPoint(event);
+    // Retire the zoom frame (and any other interaction visuals) right away:
+    // the overlay is repaint-on-dirty, so without this the dashed rectangle
+    // would linger over the zoom animation and after it.
+    this.overlayDirty = true;
 
     if (event.button === 2) {
       if (this.interaction === "right-pressed") {
@@ -2097,35 +2150,141 @@ class CodeMap {
     // Normalize the delta to iced's ScrollDelta::Lines units and accumulate
     // it; the zoom is applied once per frame in frame(), so devices that
     // emit many events per detent (smooth wheels, trackpads) behave the
-    // same as a classic detent-per-event mouse.
+    // same as a classic detent-per-event mouse. Discrete detents are
+    // flagged so frame() can play an eased transition instead of snapping.
     const lines =
       event.deltaMode === 0 ? -event.deltaY / 100 :
       event.deltaMode === 1 ? -event.deltaY / 3 :
       -event.deltaY / 100;
     this.wheelDebt += lines;
+    if (Math.abs(lines) >= WHEEL_DETENT_LINES) this.wheelDiscrete = true;
     // Anchor in map px (the map square is centered in the viewport)
     const offset = this.mapOffset ?? { x: 0, y: 0 };
     const point = this.eventPoint(event);
     this.wheelAnchor = { x: point.x - offset.x, y: point.y - offset.y };
   }
 
-  applyWheelZoom(lines, cursor) {
-    const oldScaling = this.transform.scaling;
+  // Compute the transform after a wheel step without mutating any state.
+  // Returns null when the step is clamped away entirely.
+  wheelTargetTransform(lines, cursor, base) {
+    const oldScaling = base.scaling;
     const newScaling = Math.min(
       Math.max(oldScaling * Math.pow(2, lines * WHEEL_ZOOM_PER_LINE), MIN_SCALING),
       MAX_SCALING,
     );
-    if (newScaling === oldScaling) return;
-    this.transform.scaling = newScaling;
+    if (newScaling === oldScaling) return null;
 
     // Keep the cell under the cursor anchored (identical to the desktop:
     // translation -= cursor * (new - old) / (new * old))
-    this.transform.translation = {
-      x: this.transform.translation.x - cursor.x / oldScaling + cursor.x / newScaling,
-      y: this.transform.translation.y - cursor.y / oldScaling + cursor.y / newScaling,
+    return {
+      scaling: newScaling,
+      translation: {
+        x: base.translation.x - cursor.x / oldScaling + cursor.x / newScaling,
+        y: base.translation.y - cursor.y / oldScaling + cursor.y / newScaling,
+      },
     };
+  }
 
+  applyWheelZoom(lines, cursor) {
+    const target = this.wheelTargetTransform(lines, cursor, this.transform);
+    if (!target) return;
+    this.transform.scaling = target.scaling;
+    this.transform.translation = target.translation;
     this.dirty = true;
+  }
+
+  // Start (or retarget) an eased transition from the current transform to
+  // the given target. Used by wheel detents, the drag-zoom frame and the
+  // recentering; interrupted instantly by a pointer grab.
+  beginTransformAnimation(target) {
+    // Performance fallback: once a transition failed to hold the minimum
+    // frame rate, snap every later transition instantly.
+    if (!this.zoomAnimEnabled) {
+      this.transform.scaling = target.scaling;
+      this.transform.translation = { ...target.translation };
+      this.zoomAnim = null;
+      this.dirty = true;
+      return;
+    }
+
+    // Nothing to animate.
+    if (
+      target.scaling === this.transform.scaling &&
+      target.translation.x === this.transform.translation.x &&
+      target.translation.y === this.transform.translation.y
+    ) {
+      return;
+    }
+
+    // Bake the current interpolated state of an active transition first.
+    if (this.zoomAnim) this.stepZoomAnim(performance.now());
+
+    const start = performance.now();
+    // Reciprocal scaling k = 1/s is the natural variable for the anchor
+    // relation (translation -= cursor * (k - k0)), so any endpoint pair is
+    // connected by a pure zoom about A: walking that line keeps the anchor
+    // pinned on screen for the whole transition and still lands exactly on
+    // the target. A degenerates to a straight-line pan when k1 == k0.
+    const k0 = 1 / this.transform.scaling;
+    const k1 = 1 / target.scaling;
+    const purePan = k1 === k0;
+    this.zoomAnim = {
+      fromScaling: this.transform.scaling,
+      fromTranslation: { ...this.transform.translation },
+      toScaling: target.scaling,
+      toTranslation: { ...target.translation },
+      purePan,
+      k0,
+      k1: purePan ? 1 : k1, // guard the pow() below; unused when purePan
+      anchorX: purePan ? 0 : (target.translation.x - this.transform.translation.x) / (k1 - k0),
+      anchorY: purePan ? 0 : (target.translation.y - this.transform.translation.y) / (k1 - k0),
+      start,
+      last: start, // timestamp of the most recent frame()
+      frames: 0,
+    };
+    this.dirty = true;
+  }
+
+  // Advance the eased zoom transition to the given time. Called once per
+  // frame (from frame()) and on retarget bakes. Reciprocal scaling
+  // interpolates geometrically (constant perceived zoom speed) and the
+  // translation follows the anchor line derived from it, so the zoom center
+  // stays fixed along the whole path instead of the endpoints-only fit a
+  // linear lerp would give.
+  stepZoomAnim(now) {
+    const anim = this.zoomAnim;
+    if (!anim) return;
+    const t = Math.min((now - anim.start) / ZOOM_ANIM_MS, 1);
+    const e = easeOutCubic(t);
+
+    if (anim.purePan) {
+      // Pure pan (or no-op): scaling is constant, path is a straight line.
+      this.transform.scaling = anim.toScaling;
+      this.transform.translation = {
+        x: anim.fromTranslation.x + (anim.toTranslation.x - anim.fromTranslation.x) * e,
+        y: anim.fromTranslation.y + (anim.toTranslation.y - anim.fromTranslation.y) * e,
+      };
+    } else {
+      const k = anim.k0 * Math.pow(anim.k1 / anim.k0, e);
+      this.transform.scaling = 1 / k;
+      this.transform.translation = {
+        x: anim.fromTranslation.x + anim.anchorX * (k - anim.k0),
+        y: anim.fromTranslation.y + anim.anchorY * (k - anim.k0),
+      };
+    }
+
+    if (t >= 1) {
+      // Fallback measurement: if the transition could not hold a
+      // reasonable frame rate, disable eased zooms for the session. A
+      // long gap since the previous frame means the tab was backgrounded
+      // (or the machine briefly froze), which says nothing about the GPU:
+      // skip the measurement in that case.
+      if (now - anim.last <= ZOOM_ANIM_MAX_FRAME_GAP) {
+        const fps = anim.frames / ((now - anim.start) / 1000);
+        if (fps < ZOOM_ANIM_MIN_FPS) this.zoomAnimEnabled = false;
+      }
+      this.zoomAnim = null;
+    }
   }
 
   applyZoomFrame() {
@@ -2141,19 +2300,28 @@ class CodeMap {
 
     const scaling = this.transform.scaling;
 
-    this.transform.translation = {
-      x: this.transform.translation.x - adjusted.x / scaling,
-      y: this.transform.translation.y - adjusted.y / scaling,
+    // Zoom so the frame content fills the whole canvas viewport. On the
+    // square page canvas this equals the desktop's square map region, but
+    // fullscreen windows are wide: fitting the centered square would leave
+    // the result floating inside it with dead space around the edges.
+    const target = {
+      translation: {
+        x: this.transform.translation.x - adjusted.x / scaling,
+        y: this.transform.translation.y - adjusted.y / scaling,
+      },
+      scaling: scaling * Math.min(
+        this.glCanvas.width / Math.abs(frame.x),
+        this.glCanvas.height / Math.abs(frame.y),
+      ),
     };
-    // Zoom so the frame fits the square map region (bounds in the desktop)
-    const mapSize = Math.min(this.glCanvas.width, this.glCanvas.height);
-    this.transform.scaling = scaling * Math.min(
-      mapSize / Math.abs(frame.x),
-      mapSize / Math.abs(frame.y),
-    );
-    this.transform.scaling = Math.min(Math.max(this.transform.scaling, MIN_SCALING), MAX_SCALING);
+    // Land the frame's top-left content at the canvas origin rather than
+    // the map square's: absorb the square's centering offset (zero on a
+    // square canvas).
+    target.translation.x -= offset.x / target.scaling;
+    target.translation.y -= offset.y / target.scaling;
+    target.scaling = Math.min(Math.max(target.scaling, MIN_SCALING), MAX_SCALING);
 
-    this.dirty = true;
+    this.beginTransformAnimation(target);
   }
 
   selectTile(cursor) {

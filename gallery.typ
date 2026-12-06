@@ -5,7 +5,7 @@
 #metadata((
   title: "Gallery",
   translation_key: "gallery",
-  description: "Full-resolution images from our experiments.",
+  description: "Full-resolution images and videos from our experiments.",
   toc: (enabled: true, depth: 3),
 )) <website-metadata>
 
