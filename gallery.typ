@@ -141,6 +141,17 @@ tertiary lymphoid structure (TLS). These are the channel images used to build
 the primary codes. They are shown here for closer inspection; the coloured
 region markers from the paper are not reproduced.
 
+The layout process, λ from 0 to 0.6:
+
+#html.elem("video", attrs: (
+  src: "https://media.daiylabs.com/gallery/layout/histochemistry.mp4",
+  controls: "",
+  preload: "metadata",
+  width: "276",
+  height: "262",
+  style: "display: block; width: 17.25rem; height: auto; margin: 1em auto;",
+))
+
 == TLS channels
 
 Multispectral image of a tertiary lymphoid structure (TLS) from CRC08. From
@@ -166,12 +177,3 @@ respectively.
   #photo("hist-cd4", label: "c", note: [CD4])
   #photo("hist-pd1", label: "d", note: [PD-1])
 ]
-
-== Layout video
-
-#gallery(columns: 3, label: "Histochemistry layout")[
-  #video("histochemistry", note: [Layout with clipping, λ from 0 to 0.6], width: 276, height: 262)
-]
-
-The complete study, including the annotated layout and its discussion, is
-available at #link("https://arxiv.org/abs/2508.00869")[arXiv:2508.00869].
