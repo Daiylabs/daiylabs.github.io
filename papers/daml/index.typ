@@ -33,5 +33,6 @@ can work, and show that the codes work across different modalities.
 
 == Related materials
 
-- #link("https://arxiv.org/abs/2508.00869")[arXiv:2508.00869] — the paper itself
-- Blog notes about the paper: #link("/posts/morphology-video-en.html")[Morphology of the Russian Language], #link("/posts/morphology-video-ru.html")[Морфология русского языка], #link("/posts/concept-pitch-ru.html")[Суть концепции на одном дыхании], #link("/posts/vsa-hdc-differences-ru.html")[Отличия нашего подхода от VSA/HDC]
+- The paper itself: #link("https://arxiv.org/abs/2508.00869")[arXiv:2508.00869]
+- #link("/gallery.html")[High resolution images] from the paper and layout videos
+- #link("/playground/morph-ru.html")[Interactive morphology map] from the paper (check this out first, it's awesome!)

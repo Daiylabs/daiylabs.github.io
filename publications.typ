@@ -7,7 +7,7 @@
 
 #import "/_lib/publications.typ": *
 
-Here we'll be collecting all published materials related to our research.
+Here we collect all published materials related to our research.
 
 = Papers
 
