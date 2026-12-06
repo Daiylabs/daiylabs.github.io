@@ -23,7 +23,7 @@ figures below follow the process described in the Practice chapter, from the
 preliminary layout through several rounds of code fixes and re-layouts.
 
 #calepin.elements.callout(kind: "note", title: none)[
-  For interactive experience check out end result in #link("/playground/morph-ru.html")[the Playground].
+  For interactive experience check out the end result in #link("/playground/morph-ru.html")[the Playground].
 ]
 
 == Selected layout videos
