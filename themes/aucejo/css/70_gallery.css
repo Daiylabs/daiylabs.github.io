@@ -4,6 +4,11 @@
 
 /* Gallery video cards: same card as images, but the "thumb" is a paused
    first-frame preview; clicking opens the native player in the lightbox. */
+.mx-gallery__video-frame {
+  position: relative;
+  display: block;
+}
+
 .mx-gallery__item--video video {
   display: block;
   width: 100%;
@@ -14,19 +19,16 @@
 /* Typst preserves inter-element whitespace as an explicit pre-wrap span;
    inside the flex card it would become an empty flex item (a stray gap),
    so hide it. */
-.mx-gallery__item > span[style*="white-space"] {
+.mx-gallery__item span[style*="white-space"] {
   display: none;
 }
 
-/* Decorative play badge centered on the (square) preview. */
+/* Decorative play badge centered on the preview frame. */
 .mx-gallery__video-badge {
   position: absolute;
-  top: 0;
-  left: 0;
+  inset: 0;
   display: grid;
   place-items: center;
-  width: 100%;
-  aspect-ratio: 1;
   pointer-events: none;
 }
 

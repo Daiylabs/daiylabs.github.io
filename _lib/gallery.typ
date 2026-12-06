@@ -53,34 +53,37 @@
 /// - name:     base filename of the video (".mp4" is appended)
 /// - note:     caption shown under the card and in the lightbox
 /// - chapters: load a WebVTT chapter track named "<name>.vtt" next to the video
-#let video(name, note: none, chapters: false) = {
+/// - width / height: intrinsic video dimensions, for layout stability
+#let video(name, note: none, chapters: false, width: 1000, height: 1000) = {
   let base = "https://media.daiylabs.com/gallery/layout/" + name
   html.elem("a", attrs: (
     href: calepin.url(base + ".mp4"),
     class: "mx-gallery__item mx-gallery__item--video",
     "data-pswp-type": "video",
-    "data-pswp-width": "1000",
-    "data-pswp-height": "1000",
+    "data-pswp-width": str(width),
+    "data-pswp-height": str(height),
     "aria-label": "Open video " + name,
   ))[
-    #html.elem("video", attrs: (
-      src: calepin.url(base + ".mp4"),
-      muted: "",
-      playsinline: "",
-      preload: "metadata",
-      crossorigin: "anonymous",
-      width: "1000",
-      height: "1000",
-    ), if chapters {
-      html.elem("track", attrs: (
-        kind: "chapters",
-        src: calepin.url(base + ".vtt"),
-        label: "Chapters",
-      ))
-    })
-    // Play badge: a white triangle centered on the preview, so video cards
-    // read as videos at a glance. Purely decorative.
-    #html.elem("span", attrs: (class: "mx-gallery__video-badge"))
+    #html.elem("span", attrs: (class: "mx-gallery__video-frame"))[
+      #html.elem("video", attrs: (
+        src: calepin.url(base + ".mp4"),
+        muted: "",
+        playsinline: "",
+        preload: "metadata",
+        crossorigin: "anonymous",
+        width: str(width),
+        height: str(height),
+      ), if chapters {
+        html.elem("track", attrs: (
+          kind: "chapters",
+          src: calepin.url(base + ".vtt"),
+          label: "Chapters",
+        ))
+      })
+      // Play badge: a white triangle centered on the preview, so video cards
+      // read as videos at a glance. Purely decorative.
+      #html.elem("span", attrs: (class: "mx-gallery__video-badge"))
+    ]
     #if note != none [
       #html.elem("span", attrs: (class: "mx-gallery__note"))[#note]
       #html.elem("span", attrs: (class: "mx-gallery__caption-src"))[#note]

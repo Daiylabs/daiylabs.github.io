@@ -167,5 +167,11 @@ respectively.
   #photo("hist-pd1", label: "d", note: [PD-1])
 ]
 
+== Layout video
+
+#gallery(columns: 3, label: "Histochemistry layout")[
+  #video("histochemistry", note: [Layout with clipping, λ from 0 to 0.6], width: 276, height: 262)
+]
+
 The complete study, including the annotated layout and its discussion, is
 available at #link("https://arxiv.org/abs/2508.00869")[arXiv:2508.00869].
