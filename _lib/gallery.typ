@@ -48,6 +48,34 @@
   ]
 }
 
+/// One layout video: a native player served from the media share.
+/// - name:     base filename of the video (".mp4" is appended)
+/// - note:     caption shown under the player
+/// - chapters: load a WebVTT chapter track named "<name>.vtt" next to the video
+#let video(name, note: none, chapters: false) = {
+  let base = "https://media.daiylabs.com/gallery/layout/" + name
+  html.elem("figure", attrs: (class: "mx-gallery__video"))[
+    #html.elem("video", attrs: (
+      src: calepin.url(base + ".mp4"),
+      controls: "",
+      preload: "metadata",
+      crossorigin: "anonymous",
+      width: "1000",
+      height: "1000",
+    ))
+    #if chapters {
+      html.elem("track", attrs: (
+        kind: "chapters",
+        src: calepin.url(base + ".vtt"),
+        label: "Chapters",
+      ))
+    }
+    #if note != none [
+      #html.elem("figcaption", attrs: (class: "mx-gallery__video-note"))[#note]
+    ]
+  ]
+}
+
 /// A responsive grid of gallery cells. All grids on the page form a single
 /// PhotoSwipe gallery, so the arrow keys move through every image.
 #let gallery(columns: 5, label: none, body) = {

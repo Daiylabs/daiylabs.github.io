@@ -2,6 +2,29 @@
    Gallery — thumbnails that open lossless PNGs in a PhotoSwipe lightbox.
    ========================================================================== */
 
+/* Layout videos: native players served from the media share. */
+.mx-gallery__video {
+  max-width: 42rem;
+  margin: 1.5rem 0 2rem;
+}
+
+.mx-gallery__video video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--calepin-color-border);
+  border-radius: var(--calepin-radius-md);
+  background: var(--calepin-surface);
+  box-shadow: var(--calepin-shadow-card);
+}
+
+.mx-gallery__video-note {
+  padding: 0.5rem 0.65rem 0;
+  color: var(--calepin-color-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
 .mx-gallery {
   display: grid;
   gap: 0.9rem;

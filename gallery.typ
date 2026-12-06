@@ -1,4 +1,4 @@
-#import "/_lib/gallery.typ": gallery, photo
+#import "/_lib/gallery.typ": gallery, photo, video
 // #import "/_calepin/blog/calepin.typ" as calepin
 
 #set document(title: [Gallery])
@@ -17,6 +17,28 @@ it; use the mouse wheel or a pinch gesture to zoom, drag to pan, and the arrow
 keys to move between images.
 
 = Russian morphology layout
+
+The layout was performed on a code space built from the Tatoeba corpus. The
+figures below follow the process described in the Practice chapter, from the
+preliminary layout through several rounds of code fixes and re-layouts.
+
+== Selected layout videos
+
+Screen recordings of several layout runs behind the figures below. The
+brightness encodes energies and the correlation $c$ of the layout is shown at
+chapter boundaries; timestamps are available as native chapters in the player.
+
+#video("post-defect-relayout", note: [Frame rate 12 fps. Each frame represents 10 minutes of real time; time advances linearly. Brightness encodes absolute energies.], chapters: true)
+
+#video("affix-pre-layout", note: [Preliminary layout by affixes, λ from 0.8 to 0.84.])
+
+#video("new-codes", note: [Layout over the new codes, λ from 0.0 to 0.81 in steps of 0.1 or 0.2. 24 fps, each frame represents 10 minutes of computation.])
+
+#video("re-layout-1", note: [Re-layout on the cluster, λ from 0.6 to 0.85. 60 fps; each frame represents one minute of computation. You can safely skip through the first half of this video: I was computing on my laptops' integrated GPUs before connecting the cluster nodes, so the speed jumps.])
+
+#video("re-layout-2", note: [Re-layout on the cluster, λ from 0.6 to 0.85, continued. 60 fps; each frame represents one minute of computation.])
+
+== Preliminary layout
 
 The layout was performed on a code space built from the Tatoeba corpus. The
 figures below follow the process described in the Practice chapter, from the
