@@ -71,14 +71,16 @@
       crossorigin: "anonymous",
       width: "1000",
       height: "1000",
-    ))
-    #if chapters {
+    ), if chapters {
       html.elem("track", attrs: (
         kind: "chapters",
         src: calepin.url(base + ".vtt"),
         label: "Chapters",
       ))
-    }
+    })
+    // Play badge: a white triangle centered on the preview, so video cards
+    // read as videos at a glance. Purely decorative.
+    #html.elem("span", attrs: (class: "mx-gallery__video-badge"))
     #if note != none [
       #html.elem("span", attrs: (class: "mx-gallery__note"))[#note]
       #html.elem("span", attrs: (class: "mx-gallery__caption-src"))[#note]

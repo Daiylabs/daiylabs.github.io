@@ -46,22 +46,70 @@
           video.playsInline = true;
           video.preload = "metadata";
           // Carry chapter tracks from the item's preview player into the
-          // fullscreen one so chapter seeking keeps working.
-          const src = content.data.element?.querySelector("video track");
-          if (src) {
-            const track = document.createElement("track");
-            track.kind = "chapters";
-            track.src = src.src;
-            track.label = src.label || "Chapters";
-            video.appendChild(track);
+          // fullscreen one so chapters work in every browser.
+          const source = content.data.element?.querySelector("video track");
+          let trackEl = null;
+          if (source) {
+            trackEl = document.createElement("track");
+            trackEl.kind = "chapters";
+            trackEl.src = source.src;
+            trackEl.label = source.label || "Chapters";
+            video.appendChild(trackEl);
           }
           content.element = video;
+          content.mxTrackEl = trackEl;
         });
 
+        // Clickable chapter bar built from the WebVTT cues. Native chapter
+        // menus only exist in Chromium, so we render our own for every browser.
+        const formatTime = (seconds) => {
+          const m = Math.floor(seconds / 60);
+          const s = Math.floor(seconds % 60);
+          return `${m}:${String(s).padStart(2, "0")}`;
+        };
+
         lightbox.on("contentActivate", ({ content }) => {
-          if (content.type === "video") {
-            content.element?.play()?.catch(() => {});
-          }
+          if (content.type !== "video") return;
+          const video = content.element;
+          video.play()?.catch(() => {});
+
+          const trackEl = content.mxTrackEl;
+          const textTrack = video.textTracks?.[0];
+          if (!trackEl || !textTrack || content.mxChaptersBar) return;
+          textTrack.mode = "hidden"; // no native UI; we build our own bar
+
+          const build = () => {
+            const cues = textTrack.cues ? Array.from(textTrack.cues) : [];
+            if (!cues.length || content.mxChaptersBar) return;
+            const bar = document.createElement("div");
+            bar.className = "mx-pswp-chapters";
+            const buttons = cues.map((cue) => {
+              const button = document.createElement("button");
+              button.type = "button";
+              button.textContent = `${formatTime(cue.startTime)} ${cue.text}`;
+              button.addEventListener("click", () => {
+                video.currentTime = cue.startTime;
+                video.play()?.catch(() => {});
+              });
+              bar.appendChild(button);
+              return button;
+            });
+            video.addEventListener("timeupdate", () => {
+              const t = video.currentTime;
+              const index = cues.findIndex(
+                (cue) => t >= cue.startTime && t < cue.endTime,
+              );
+              buttons.forEach((button, i) => {
+                if (i === index) button.setAttribute("data-current", "");
+                else button.removeAttribute("data-current");
+              });
+            });
+            content.slide?.container?.appendChild(bar);
+            content.mxChaptersBar = bar;
+          };
+
+          // Cues for dynamically inserted tracks load asynchronously.
+          if (!build()) trackEl.addEventListener("load", build, { once: true });
         });
 
         lightbox.on("contentDeactivate", ({ content }) => {

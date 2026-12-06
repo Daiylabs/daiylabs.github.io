@@ -11,6 +11,90 @@
   pointer-events: none;
 }
 
+/* Typst preserves inter-element whitespace as an explicit pre-wrap span;
+   inside the flex card it would become an empty flex item (a stray gap),
+   so hide it. */
+.mx-gallery__item > span[style*="white-space"] {
+  display: none;
+}
+
+/* Decorative play badge centered on the (square) preview. */
+.mx-gallery__video-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.mx-gallery__video-badge::before {
+  content: "";
+  position: absolute;
+  width: 3.2rem;
+  height: 3.2rem;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.28);
+  backdrop-filter: blur(3px);
+}
+
+/* The triangle lives on ::after so it paints above the frosted circle;
+   otherwise the circle's backdrop-filter would blur it along with the video. */
+.mx-gallery__video-badge::after {
+  content: "";
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-left: 1.05rem solid #fff;
+  border-top: 0.65rem solid transparent;
+  border-bottom: 0.65rem solid transparent;
+  border-radius: 1px;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.55));
+  transform: translateX(0.14rem);
+}
+
+/* Chapter bar under the fullscreen video: clickable timestamps that seek. */
+.mx-pswp-chapters {
+  position: absolute;
+  left: 50%;
+  bottom: 3.5rem;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem 0.45rem;
+  max-width: min(56rem, calc(100% - 2rem));
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--calepin-radius-md);
+  background: rgb(10 15 22 / 0.82);
+  backdrop-filter: blur(8px);
+  transform: translateX(-50%);
+}
+
+.mx-pswp-chapters button {
+  padding: 0.2rem 0.5rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: #f3f5f8;
+  font-family: var(--calepin-font-mono);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mx-pswp-chapters button:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.mx-pswp-chapters button[data-current] {
+  background: color-mix(in srgb, var(--calepin-color-accent) 70%, white 0%);
+  color: #fff;
+}
+
 .mx-gallery {
   display: grid;
   gap: 0.9rem;
