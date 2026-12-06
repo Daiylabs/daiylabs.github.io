@@ -29,11 +29,7 @@ preliminary layout through several rounds of code fixes and re-layouts.
 == Selected layout videos
 
 Screen recordings of several layout runs behind the figures below. The
-brightness encodes energies and the correlation $c$ of the layout is shown at
-chapter boundaries; timestamps are available as native chapters in the player.
-Click a card to open the video in the viewer.
-
-Each frame represents 10 minutes of computation; time advances linearly. Brightness encodes local energies.
+brightness encodes local energies. Each frame represents 10 minutes of computation, time advances linearly.
 
 #gallery(columns: 3, label: "Layout videos")[
   #video("affix-pre-layout", note: [Preliminary layout by affixes, λ from 0.8 to 0.84.])
