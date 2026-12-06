@@ -41,9 +41,7 @@ Each frame represents 10 minutes of computation; time advances linearly. Brightn
   #video("new-codes", note: [New codes, λ from 0.0 to 0.81 in steps of 0.1 or 0.2. 24 fps])
 ]
 
-Next are videos of re-layout on the cluster, λ from 0.6 to 0.85. 60 fps; each frame represents one minute of computation. You can safely skip through the first half of this video: I was computing on my laptops' integrated GPUs before connecting the cluster nodes, so the speed jumps.
-
-Each frame represents one minute of computation.
+Next are videos of re-layout on the cluster, λ from 0.6 to 0.85. 60 fps; each frame represents one minute of computation. You can skip through the first half of the first video: I was computing on my laptops' integrated GPU before connecting the cluster nodes, so the speed jumps.
 
 #gallery(columns: 3, label: "Layout videos")[
   #video("re-layout-1", note: [Re-layout λ from 0.6 to 0.85. 60 fps])
