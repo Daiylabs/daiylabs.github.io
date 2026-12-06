@@ -10,21 +10,19 @@
 
 #intro("ds", "Dmitriy Shabanov", (
   ("Location", "pin", "", "Tashkent, Uzbekistan"),
-  ("Email", "-", "mailto:ds@daiylabs.com", "ds@daiylabs.com"),
-  ("Telegram", "t.me", "https://t.me/username", "@username"),
-  ("LinkedIn", "linkedin.com", "https://www.linkedin.com/in/username", "linkedin.com/in/username"),
+  ("Email", "-", "mailto:shabanovd@gmail.com", "shabanovd@gmail.com"),
+  ("Telegram", "t.me", "https://t.me/shabanovd", "@shabanovd"),
+  ("LinkedIn", "linkedin.com", "https://www.linkedin.com/in/shabanovd/", "linkedin.com/in/shabanovd/"),
   ("GitHub", "github.com", "https://github.com/username", "github.com/username"),
 ))
 
-// TODO: replace the lorem paragraphs with a real bio.
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor
-incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis
-nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu
-fugiat nulla pariatur.
+Principal Systems Engineer (30+ years' experience) building low-latency, high-performance systems capable of millisecond response times on GB-scale data.
 
-Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia
-deserunt mollit anim id est laborum. Sed ut perspiciatis unde omnis iste natus
-error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque
-ipsa quae ab illo inventore veritatis et quasi architecto beatae vitae dicta sunt
-explicabo.
+Basic and Delphi are where I started in the early 90s; Java, SQL, XQuery and XSLT built the database years; today I write Rust and Dart.
+
+Research & Interests:
+- Co-author, #link("https://arxiv.org/abs/2508.00869")["A Discrete Approach to Machine Learning"]
+- Computations in ordered topologies & domain ontologies
+- Sumerian text translation tooling & computational linguistics
+
+Credo: a better understanding of information-processing principles makes better software — whether the processor is silicon or a cortex.

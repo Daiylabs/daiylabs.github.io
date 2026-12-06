@@ -20,7 +20,7 @@
   // ("Reddit", "reddit.com", "https://www.reddit.com/user/0x7CFE/", "u/0x7CFE"),
 ))
 
-IT-generalist with about 30 years of experience. Linux enthusiast, systems and electrical engineer.
+IT-generalist with about 30 years of experience. Linux enthusiast, senior systems and electrical engineer, independent consultant, #link("https://www.youtube.com/watch?v=dM2BfeppYcM&list=PLrIfOs8n6avaEMfIfG0nqjQETNlzTkniu&index=1")[conference speaker]. Former C++ dev and architect, last 10 years I exclusively focus on Rust for most production and research purposes.
 
 I was born in Almaty, Kazakhstan. At the age of 10 I started poking around with soviet clones of IBM PC. There was no Internet back then, I had few toys and a lot of free time. All together, probably, predetermined my life as a computer geek and engineer. I had very few Russian books on the computer science, so I was kinda forced to learn English on my own.
 
