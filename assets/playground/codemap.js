@@ -2314,12 +2314,26 @@ class CodeMap {
         this.glCanvas.height / Math.abs(frame.y),
       ),
     };
+    target.scaling = Math.min(Math.max(target.scaling, MIN_SCALING), MAX_SCALING);
+
     // Land the frame's top-left content at the canvas origin rather than
     // the map square's: absorb the square's centering offset (zero on a
     // square canvas).
     target.translation.x -= offset.x / target.scaling;
     target.translation.y -= offset.y / target.scaling;
-    target.scaling = Math.min(Math.max(target.scaling, MIN_SCALING), MAX_SCALING);
+
+    // Center the non-limiting axis: a tall narrow frame becomes a vertical
+    // band centered on the screen (its height fills it), a wide thin frame
+    // a horizontal band centered vertically. The limiting dimension fills
+    // its axis exactly and stays put.
+    const spanX = target.scaling * Math.abs(frame.x) / scaling;
+    const spanY = target.scaling * Math.abs(frame.y) / scaling;
+    if (spanX < this.glCanvas.width) {
+      target.translation.x += (this.glCanvas.width - spanX) / (2 * target.scaling);
+    }
+    if (spanY < this.glCanvas.height) {
+      target.translation.y += (this.glCanvas.height - spanY) / (2 * target.scaling);
+    }
 
     this.beginTransformAnimation(target);
   }
