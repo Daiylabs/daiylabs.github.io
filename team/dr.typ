@@ -10,21 +10,12 @@
 
 #intro("dr", "Daniil Rakhmatulin", (
   ("Location", "pin", "", "Almaty, Kazakhstan"),
-  ("Email", "-", "mailto:dr@daiylabs.com", "dr@daiylabs.com"),
-  ("Telegram", "t.me", "https://t.me/username", "@username"),
-  ("LinkedIn", "linkedin.com", "https://www.linkedin.com/in/username", "linkedin.com/in/username"),
+  ("Email", "-", "mailto:daniil.rakhmatulin@gmail.com", "daniil.rakhmatulin@gmail.com"),
+  ("Telegram", "t.me", "https://t.me/over_right", "@over_right"),
+  ("LinkedIn", "linkedin.com", "https://www.linkedin.com/in/qwertukg/", "linkedin.com/in/qwertukg/"),
   ("GitHub", "github.com", "https://github.com/username", "github.com/username"),
+  ("Site", "qwertukg.com", "http://qwertukg.com", "qwertukg.com"),
 ))
 
-// TODO: replace the lorem paragraphs with a real bio.
-Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor
-incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis
-nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
-Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu
-fugiat nulla pariatur.
+Qualified software engineer with more than 20 years of development experience.
 
-Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia
-deserunt mollit anim id est laborum. Sed ut perspiciatis unde omnis iste natus
-error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque
-ipsa quae ab illo inventore veritatis et quasi architecto beatae vitae dicta sunt
-explicabo.
