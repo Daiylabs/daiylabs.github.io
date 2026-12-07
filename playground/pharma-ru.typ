@@ -31,6 +31,3 @@ share long fragments of vocabulary.
   "data-base": "https://media.daiylabs.com/playground/pharma-ru/",
   "data-thumbnail": "/assets/playground/thumbs/pharma-ru.jpg",
 ))
-\ 
-The viewer is a WebGL2 port of the desktop application used to build the map,
-so what you see here is what we saw while laying out the space.

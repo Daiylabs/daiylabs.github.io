@@ -15,7 +15,7 @@ structure and brightness encodes local energy.
 
 Compared to the Russian space, the corpus is small and the map is built at a
 finer granularity, so the structure is finer-grained too. The detector
-hierarchy has not been computed for this space yet.
+hierarchy has not been computed for this space yet and the space itself wasn't adjusted properly.
 
 - Drag to pan, scroll to zoom, drag with the left button to zoom into a frame.
 - Click a point to activate it: similar codes light up. Right-click clears the
