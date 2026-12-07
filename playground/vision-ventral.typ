@@ -26,6 +26,8 @@ Before the demo is ready, here's a few spoilers of the resulting code space stru
 
 Our model does not handle binocular perception or parallax yet, but the stimuli at the level zero are the gradients that were taken from a Sobel filter. This signal is conceptually similar to what human visual cortex receives from ganglion cells of retina as processed by lateral geniculate nucleus. By arranging the stimuli retinotopically, we naturally get similar layout as in V1.
 
+Later layers do the same job, but instead of primary stimuli they work with the output code of a previous layer. The maps look different but the process is essentially the same: get a bunch of samples, organize them on a map, build a detector hierarchy to describe the stimulus in terms of its resemblance to what was seen before, and then pass the signal to the next layer. Every successive layer works with a slightly larger window and aggregates several structural elements from the previous one. Finally, upper layer looks at the whole field of view and is able to encode the whole image based on the vocabulary built along the way. In other words, we tame combinatorics by using memory to obtain domain specific codes.
+
 And here's how the inference process looks like:
 
 #html.elem("video", attrs: (
