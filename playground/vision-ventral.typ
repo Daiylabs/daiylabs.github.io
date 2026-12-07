@@ -12,7 +12,9 @@ This model is designed to build its own visual vocabulary and use it to yield st
 
 First of all, we are not using backprop for training. The model is trained layer by layer. Second, similar to morphology space, the model contains actual memories of stimuli fragments, not their averaged representation. Also, this model is encoding the "what" part of the stimulus, not "where". That's why internally we call it a ventral stream, although this analogy is somewhat loose.
 
-Check out #link("https://github.com/qwertukg/DAMP/")[Daniil's repository] with this and other experiments. For now here's a few spoilers of code space structure and inference process:
+Check out #link("https://github.com/qwertukg/DAMP/")[Daniil's repository] with this and other experiments.
+
+Before the demo is ready, here's a few spoilers of the resulting code space structure. Note that the leftmost code space map does resemble the V1 from mammalian visual cortex. This is not a coincidence. Both maps are built around orientation selectivity and in both cases the task is to encode the angle and position of primary stimuli.
 
 #html.elem("img", attrs: (
   src: calepin.url("https://github.com/qwertukg/DAMP/raw/main/docs/readme/maps-60000.png"),
@@ -21,6 +23,10 @@ Check out #link("https://github.com/qwertukg/DAMP/")[Daniil's repository] with t
   loading: "lazy",
   decoding: "async",
 ))
+
+Our model does not handle binocular perception or parallax yet, but the stimuli at the level zero are the gradients that were taken from a Sobel filter. This signal is conceptually similar to what human visual cortex receives from ganglion cells of retina as processed by lateral geniculate nucleus. By arranging the stimuli retinotopically, we naturally get similar layout as in V1.
+
+And here's how the inference process looks like:
 
 #html.elem("video", attrs: (
   src: calepin.url("https://media.daiylabs.com/gallery/vision/mnist-ventral.mp4"),
