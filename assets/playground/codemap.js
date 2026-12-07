@@ -1011,6 +1011,22 @@ class CodeMap {
     this.progressEl.remove();
   }
 
+  // A space exported without detectors (meta detector_count 0): hide the
+  // controls that only affect the detector overlay. Applied right after
+  // meta.json is loaded, before any stage fetches begin.
+  applyDetectorAvailability() {
+    if ((this.meta.detector_count ?? 1) !== 0) return;
+    const controls = this.panels.controls?.el;
+    if (controls) {
+      const label = [...controls.querySelectorAll("label")].find((label) =>
+        label.textContent.trim().startsWith("Detectors"),
+      );
+      label?.remove();
+    }
+    const button = this.panels.histogram?.button;
+    if (button) button.remove();
+  }
+
   stage(name) {
     const label = STAGE_LABELS[name] ?? name;
     const el = this.stagesEl.querySelector(`[data-stage="${name}"]`);
@@ -1047,6 +1063,7 @@ class CodeMap {
     this.detectorsMinFill = this.meta.detectors_min_fill;
     this.detectorsMinLayer = this.meta.detectors_min_layer;
     this.detectorsMaxLayer = this.meta.detectors_max_layer;
+    this.applyDetectorAvailability();
 
     // The progress bar tracks the total across all pending files: sum the
     // expected sizes once, then accumulate received bytes per file.
@@ -1075,8 +1092,14 @@ class CodeMap {
     // Completed files count towards the progress bar from the start.
     const runStage = async (key, fileNames, hasData, fetchAndParse) => {
       const stage = this.stage(key);
+      const names = Array.isArray(fileNames) ? fileNames : [fileNames];
+      if (!hasData) {
+        // A stage whose files are all missing or zero-size is absent from
+        // the CDN (e.g. a space exported without detectors): skip the fetch.
+        if (names.every((file) => !sizes[file])) hasData = true;
+      }
       if (hasData) {
-        for (const file of fileNames) {
+        for (const file of names) {
           this.progressReceived[file] = sizes[file] || 0;
         }
         stage.loaded();

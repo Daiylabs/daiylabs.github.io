@@ -18,6 +18,7 @@ pages.
 | page                        | CDN directory       | thumbnail                  |
 |-----------------------------|---------------------|----------------------------|
 | `playground/morph-ru/`      | `playground/morph-ru/` | `thumbs/morph-ru.jpg`   |
+| `playground/morph-en/`      | `playground/morph-en/` | `thumbs/morph-en.jpg`   |
 | `playground/pharma-ru/`     | `playground/pharma-ru/` | `thumbs/pharma-ru.jpg` |
 
 ## CDN layout
@@ -79,6 +80,12 @@ nginx on `site-hel1-1` serves them with:
 - `gzip_static on` — a request for `tiles.bin` transparently serves
   `tiles.bin.gz` (note: `try_files` in this location would defeat it, since
   it checks the uncompressed name and 404s first);
+- `gzip_static` only serves the `.gz` variant when the request carries
+  `Accept-Encoding: gzip`. Browsers always send it, but plain `curl` does
+  not: `curl -sI .../tiles.bin` returns `404` even though the applet works
+  fine. Pass `-H 'Accept-Encoding: gzip'` (or `--compressed`) when checking
+  the data files from the command line; `meta.json` is served unconditionally
+  because only the `.gz` files are uploaded.
 - `Access-Control-Allow-Origin *` — the page on `daiylabs.com` fetches
   cross-origin; media elements such as `<audio>` do not need this, `fetch()`
   does;
