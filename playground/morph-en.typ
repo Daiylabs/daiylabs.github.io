@@ -22,7 +22,7 @@ hierarchy has not been computed for this space yet and the space itself wasn't a
   selection.
 - Hover a point to see the code it holds.
 - The word panel accepts a query word and activates the region of its tokens.
-- Try entering words like love, honour, blood, darkness.
+- The space grasped the suffix structures well, you can easily locate them on the map
 
 #html.elem("div", attrs: (
   id: "codemap-app",
