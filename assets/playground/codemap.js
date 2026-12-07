@@ -599,6 +599,8 @@ class CodeMap {
       this.histogramDirty = true;
     }).observe(histogramPanel);
 
+    this.layoutDefaultPanels();
+
     // Toolbar with the panel toggle buttons
     this.buildToolbar();
 
@@ -613,6 +615,39 @@ class CodeMap {
     el.style.display = visible ? "" : "none";
     el.querySelector(".codemap-panel-close")
       .addEventListener("click", () => this.togglePanel(name, false));
+  }
+
+  // Default panel layout (as in the desktop application): Output code
+  // spans from the controls panel to the right edge of the container, the
+  // Word panel sits below the controls, left-aligned with them. Both are
+  // hidden until toggled; the positions are set up front so they open
+  // into place. Panels the user has dragged or resized keep their
+  // placement. Re-run when the container changes size (window resize,
+  // fullscreen) so untouched panels adapt.
+  layoutDefaultPanels() {
+    const rem = parseFloat(getComputedStyle(this.container).fontSize);
+    const containerRect = this.container.getBoundingClientRect();
+    const controlsRect = this.panels.controls.el.getBoundingClientRect();
+    const controlsLeft = controlsRect.left - containerRect.left;
+    const controlsRight = controlsRect.right - containerRect.left;
+
+    const histogram = this.panels.histogram.el;
+    if (!histogram.dragged) {
+      histogram.style.right = "auto";
+      histogram.style.left = `${controlsRight + 2 * rem}px`;
+      // The desktop keeps the output panel about half the window wide and
+      // clear of the screen edge, not stretched across the remainder.
+      histogram.style.width = `${Math.max(
+        160, Math.min(720, 0.5 * containerRect.width),
+      )}px`;
+    }
+
+    const word = this.panels.word.el;
+    if (!word.dragged) {
+      word.style.left = `${controlsLeft}px`;
+      word.style.top = `${controlsRect.bottom - containerRect.top + 1.5 * rem}px`;
+      word.style.bottom = "auto";
+    }
   }
 
   // Show/hide a panel and keep its toolbar button in sync.
@@ -762,6 +797,7 @@ class CodeMap {
     grip.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      panel.dragged = true; // a resized panel keeps its geometry
       const rect = panel.getBoundingClientRect();
       const containerRect = this.container.getBoundingClientRect();
       const startX = event.clientX;
@@ -925,6 +961,7 @@ class CodeMap {
     handle.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      panel.dragged = true; // keep the user's placement on re-layout
       const containerRect = this.container.getBoundingClientRect();
       const panelRect = panel.getBoundingClientRect();
 
@@ -1260,6 +1297,9 @@ class CodeMap {
         this.transform.translation = { ...this.zoomAnim.toTranslation };
         this.zoomAnim = null;
       }
+      // Panels placed by default follow the new container size (user
+      // placements are kept).
+      this.layoutDefaultPanels();
       this.dirty = true;
       this.overlayDirty = true;
     }
