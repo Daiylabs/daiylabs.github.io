@@ -28,7 +28,7 @@ This model does not handle color, binocular or parallax perception just yet.
 
 The stimuli at the level zero are not pixels, but the gradients that were taken from a Sobel filter. This signal is conceptually similar to what human visual cortex receives from ganglion cells of retina as processed by lateral geniculate nucleus. By arranging the stimuli retinotopically, we naturally get similar layout as in V1.
 
-Later layers do the same job, but instead of primary stimuli they work with the output code of a previous layer. The maps look different but the process is essentially the same: get a bunch of samples, organize them on a map, build a detector hierarchy to describe the stimulus in terms of its resemblance to past experience, and then pass the output code to the next layer. Every successive layer works with a slightly larger window and aggregates several structural elements from the previous one. Finally, the upper layer looks at the whole field of view and is able to encode the whole image based on the vocabulary built along the way. In other words, we tame combinatorics by using domain specific memory and principles of hierarchical perception.
+Later layers do the same job, but instead of primary stimuli they work with the output code of a previous layer. The maps look different but the process is essentially the same: get a bunch of samples, organize them on a map, build a detector hierarchy to describe the stimuli in terms of their resemblance to past experience, and then pass output codes to the next layer. Each successive layer works with a slightly larger window and aggregates several structural elements from the previous one. Finally, the upper layer looks at the whole field of view and is able to encode the whole image based on the vocabulary built along the way. In other words, we tame combinatorics by using domain specific memory and principles of hierarchical perception.
 
 And here's how the inference process looks like:
 
@@ -41,4 +41,4 @@ And here's how the inference process looks like:
   style: "width: 100%; height: auto; display: block; aspect-ratio: 3426 / 976; margin: 1em 0;",
 ))
 
-It's worth nothing out that in our research we did not try to mimic existing structures in the human brain for the sake of it. First and foremost, we were solving the problems of perception in a way that seemeed best according to our theory. The familiar pinwheel structure of V1, well known from neuroscience, had emerged naturally, which on its own, is a good sign and a hint that we might be on a right track.
+It's worth nothing out that in our research we did not try to mimic existing structures of the human brain for the sake of it. First and foremost, we were solving the problems of perception in a way that seemed best according to our theory. The familiar pinwheel structure of V1, well known from neuroscience, had emerged naturally, which on its own, is a good sign and a hint that we might be on the right track.
