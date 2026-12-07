@@ -41,4 +41,4 @@ And here's how the inference process looks like:
   style: "width: 100%; height: auto; display: block; aspect-ratio: 3426 / 976; margin: 1em 0;",
 ))
 
-It's worth nothing out that in our research we did not try to mimic existing structures in the human brain for the sake of it. First and foremost, we were solving the problems of perception in a way that seemeed best according to our theory. The familiar pinwheel structure of, V1 well known from neuroscience, had emerged naturally, which on its own, is a good sign and a hint that we might be on a right track.
+It's worth nothing out that in our research we did not try to mimic existing structures in the human brain for the sake of it. First and foremost, we were solving the problems of perception in a way that seemeed best according to our theory. The familiar pinwheel structure of V1, well known from neuroscience, had emerged naturally, which on its own, is a good sign and a hint that we might be on a right track.
