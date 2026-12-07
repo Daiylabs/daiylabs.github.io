@@ -15,9 +15,7 @@ structure and brightness encodes local energy.
 
 Compared to the Russian space, the corpus is small and the map is built at a
 finer granularity, so the structure is finer-grained too. The detector
-hierarchy has not been computed for this space yet: click activation works,
-but the detector circles, the output-code panel, and the histogram will
-appear once detectors are added in a later layer.
+hierarchy has not been computed for this space yet.
 
 - Drag to pan, scroll to zoom, drag with the left button to zoom into a frame.
 - Click a point to activate it: similar codes light up. Right-click clears the
@@ -32,6 +30,3 @@ appear once detectors are added in a later layer.
   "data-base": "https://media.daiylabs.com/playground/morph-en/",
   "data-thumbnail": "/assets/playground/thumbs/morph-en.jpg",
 ))
-\ 
-The viewer is a WebGL2 port of the desktop application used to build the map,
-so what you see here is what we saw while laying out the space.
