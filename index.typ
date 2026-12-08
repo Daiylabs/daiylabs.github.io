@@ -17,7 +17,7 @@ We are self funding our research, and now looking for ways to finally make it pr
 
 = What we do, actually?
 
-We are researching a so called discrete approach to machine learning that is not based on artificial neural networks or large language models. In a sense, it can be thought of as *1-bit* model architecture, though such a comparison is somewhat sketchy.
+We are researching a so called discrete approach to machine learning that is *not based on artificial neural networks* or large language models. In a sense, it can be thought of as *1-bit* model architecture, though such a comparison is somewhat sketchy.
 
 We aim to overcome ANN and LLM limitations by fully embracing the active memory similar to human's. Everything, from model's vision to factual knowledge is represented by discrete memory elements that can be adjusted or edited at will, without affecting the rest of the model's knowledge.
 
