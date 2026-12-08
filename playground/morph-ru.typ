@@ -31,5 +31,4 @@ The space was built from #link("https://tatoeba.org/")[the Tatoeba corpus] that 
   "data-thumbnail": "/assets/playground/thumbs/morph-ru.jpg",
 ))
 \ 
-The viewer is a WebGL2 port of the desktop application (originally written in iced/Rust) used to build the map,
-so what you see here is what we saw while laying out the space.
+The viewer is a WebGL2 port of the #link("https://www.youtube.com/watch?v=n27tv8KyUDY&list=PLrIfOs8n6avYjKNpm6SNY-J3jMKfr5tSY&index=2")[desktop application] (originally written in iced/Rust) used to build the map, so what you see here is what we saw while laying out the space.

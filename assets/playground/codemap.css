@@ -27,6 +27,9 @@
   width: 100%;
   height: 100%;
   display: block;
+  /* Long-press on the map is our "right click": suppress the iOS callout. */
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 
 /* Intro state: static figure + Open button, before any data loading. */
@@ -159,6 +162,14 @@
 
 .codemap-tool svg {
   display: block;
+}
+
+/* Touch devices: 20% bigger toolbar hit targets (1.7rem -> 2.04rem). */
+@media (pointer: coarse) {
+  .codemap-tool {
+    width: 2.04rem;
+    height: 2.04rem;
+  }
 }
 
 /* Panel header: drag handle + close button as one bar. */

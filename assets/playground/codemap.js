@@ -36,6 +36,13 @@ const ZOOM_ANIM_MAX_FRAME_GAP = 250;
 // mouse wheel); smaller deltas come from trackpads and smooth wheels.
 const WHEEL_DETENT_LINES = 0.5;
 
+// Touch interaction: a touch is a tap when it is short and stationary;
+// travelling fingers pan, two fingers pinch. A held finger acts as a right
+// click and clears the selection.
+const TOUCH_TAP_MS = 300;
+const TOUCH_SLOP_PX = 8;
+const TOUCH_LONG_PRESS_MS = 550;
+
 const VIEW_MODE_MIXED = 0;
 const VIEW_MODE_CODES = 1;
 const VIEW_MODE_ENERGIES = 2;
@@ -456,6 +463,14 @@ class CodeMap {
     // Eased zoom transition state (see ZOOM_ANIM_* above).
     this.zoomAnim = null;
     this.zoomAnimEnabled = true;
+
+    // Touch gesture state: active fingers, pinch baseline, tap/pan and
+    // long-press detection (see the touch handlers below).
+    this.touches = new Map(); // pointerId -> {x, y} in device px
+    this.pinch = null;        // { dist, mid } of the previous move event
+    this.panLast = null;      // set while a single-finger pan is running
+    this.tapStart = null;     // { x, y, time } while a tap is possible
+    this.longPressTimer = 0;
 
     this.running = false;
 
@@ -2092,6 +2107,11 @@ class CodeMap {
     canvas.addEventListener("pointerdown", (e) => this.onPointerDown(e));
     canvas.addEventListener("pointermove", (e) => this.onPointerMove(e));
     canvas.addEventListener("pointerup", (e) => this.onPointerUp(e));
+    canvas.addEventListener("pointercancel", (e) => {
+      // The browser took the gesture away (or the touch was interrupted):
+      // retire the finger like a lift, minus the tap.
+      if (e.pointerType === "touch") this.onTouchUp(e, true);
+    });
     canvas.addEventListener("wheel", (e) => this.onWheel(e), { passive: false });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     canvas.addEventListener("pointerleave", () => {
@@ -2116,8 +2136,12 @@ class CodeMap {
     if (!this.meta) return;
     // A grab interrupts any running zoom transition.
     this.zoomAnim = null;
-    if (event.button === 1) event.preventDefault();
     this.glCanvas.setPointerCapture(event.pointerId);
+    if (event.pointerType === "touch") {
+      this.onTouchDown(event);
+      return;
+    }
+    if (event.button === 1) event.preventDefault();
     const point = this.eventPoint(event);
 
     if (event.button === 0) {
@@ -2135,6 +2159,10 @@ class CodeMap {
 
   onPointerMove(event) {
     if (!this.meta) return;
+    if (event.pointerType === "touch") {
+      this.onTouchMove(event);
+      return;
+    }
     const cursor = this.eventPoint(event);
     this.cursor = cursor;
     this.overlayDirty = true;
@@ -2181,6 +2209,10 @@ class CodeMap {
 
   onPointerUp(event) {
     if (!this.meta) return;
+    if (event.pointerType === "touch") {
+      this.onTouchUp(event);
+      return;
+    }
     const cursor = this.eventPoint(event);
     // Retire the zoom frame (and any other interaction visuals) right away:
     // the overlay is repaint-on-dirty, so without this the dashed rectangle
@@ -2204,6 +2236,142 @@ class CodeMap {
       }
       this.interaction = null;
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Touch gestures: tap = left click, slide = pan, pinch = zoom,
+  // long-press = right click (clears selection). No zoom frame.
+  // -------------------------------------------------------------------------
+
+  pinchBaseline() {
+    const [a, b] = [...this.touches.values()];
+    return {
+      dist: Math.hypot(b.x - a.x, b.y - a.y),
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    };
+  }
+
+  clearLongPress() {
+    if (this.longPressTimer) {
+      clearTimeout(this.longPressTimer);
+      this.longPressTimer = 0;
+    }
+  }
+
+  onTouchDown(event) {
+    const point = this.eventPoint(event);
+    this.touches.set(event.pointerId, point);
+
+    // Touch has no hover: drop any stale overlay readout.
+    this.cursor = null;
+    this.hoverLabel = null;
+    this.hoverEnergy = null;
+    this.overlayDirty = true;
+
+    if (this.touches.size > 1) {
+      // Extra finger cancels any pending tap or long-press; two fingers
+      // start a pinch, three or more are ignored until the count drops.
+      this.tapStart = null;
+      this.panLast = null;
+      this.clearLongPress();
+      this.pinch = this.touches.size === 2 ? this.pinchBaseline() : null;
+      return;
+    }
+
+    this.panLast = null;
+    this.tapStart = { x: point.x, y: point.y, time: performance.now() };
+    // Long-press = right click: a stationary finger clears the selection.
+    this.longPressTimer = setTimeout(() => {
+      this.longPressTimer = 0;
+      this.tapStart = null; // consumed: the lift must not select
+      if (navigator.vibrate) navigator.vibrate(10);
+      this.setSelection([]);
+    }, TOUCH_LONG_PRESS_MS);
+  }
+
+  onTouchMove(event) {
+    if (!this.touches.has(event.pointerId)) return; // stale or foreign touch
+    const point = this.eventPoint(event);
+    this.touches.set(event.pointerId, point);
+
+    if (this.touches.size >= 2) {
+      if (!this.pinch) return; // 3+ fingers: not a gesture we handle
+      const [a, b] = [...this.touches.values()];
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+
+      // Zoom about the midpoint, then follow its displacement: pinch and
+      // two-finger drag compose into one continuous gesture.
+      if (dist > 0 && this.pinch.dist > 0) {
+        const oldScaling = this.transform.scaling;
+        const newScaling = Math.min(
+          Math.max(oldScaling * (dist / this.pinch.dist), MIN_SCALING),
+          MAX_SCALING,
+        );
+        const offset = this.mapOffset ?? { x: 0, y: 0 };
+        const anchorX = mid.x - offset.x;
+        const anchorY = mid.y - offset.y;
+        this.transform.translation = {
+          x: this.transform.translation.x - anchorX / oldScaling + anchorX / newScaling,
+          y: this.transform.translation.y - anchorY / oldScaling + anchorY / newScaling,
+        };
+        this.transform.scaling = newScaling;
+        this.transform.translation.x += (mid.x - this.pinch.mid.x) / newScaling;
+        this.transform.translation.y += (mid.y - this.pinch.mid.y) / newScaling;
+        this.dirty = true;
+      }
+      this.pinch = { dist, mid };
+      return;
+    }
+
+    // Single finger: an in-progress pan continues incrementally.
+    if (this.panLast) {
+      this.transform.translation = {
+        x: this.transform.translation.x + (point.x - this.panLast.x) / this.transform.scaling,
+        y: this.transform.translation.y + (point.y - this.panLast.y) / this.transform.scaling,
+      };
+      this.panLast = point;
+      this.dirty = true;
+      return;
+    }
+
+    // Still a tap candidate until the finger travels past the slop.
+    if (this.tapStart && distance(point, this.tapStart) > TOUCH_SLOP_PX) {
+      this.tapStart = null;
+      this.clearLongPress();
+      this.panLast = point;
+    }
+  }
+
+  onTouchUp(event, cancelled = false) {
+    this.clearLongPress();
+    const point = this.eventPoint(event);
+
+    // A quick, stationary single-finger touch is a tap = left click.
+    if (
+      !cancelled &&
+      this.tapStart &&
+      performance.now() - this.tapStart.time <= TOUCH_TAP_MS &&
+      distance(point, this.tapStart) <= TOUCH_SLOP_PX
+    ) {
+      this.selectTile(point);
+    }
+
+    this.touches.delete(event.pointerId);
+    this.tapStart = null;
+    if (this.touches.size === 2) {
+      // Three fingers dropped to two: re-baseline the pinch.
+      this.pinch = this.pinchBaseline();
+      this.panLast = null;
+    } else if (this.touches.size === 1) {
+      // A pinch that lost a finger continues as a single-finger pan.
+      this.pinch = null;
+      this.panLast = { ...this.touches.values().next().value };
+    } else {
+      this.pinch = null;
+      this.panLast = null;
+    }
+    this.overlayDirty = true;
   }
 
   onWheel(event) {
