@@ -14,7 +14,7 @@ First of all, we are not using backprop for training. The model is trained layer
 
 Check out #link("https://github.com/qwertukg/DAMP/")[Daniil's repository] with this and other experiments.
 
-Before the demo is ready, here's a few spoilers of the resulting code space structure. Note that the leftmost code space map does resemble the V1 from mammalian visual cortex. This is not a coincidence. Both maps are built around the idea of orientation selectivity and in both cases the task is to encode the angle and position of primary stimuli.
+Before the demo is ready, here are a few spoilers of the resulting code space structure. Note that the leftmost code space map does resemble the V1 from mammalian visual cortex. This is not a coincidence. Both maps are built around the idea of orientation selectivity and in both cases the task is to encode the angle and position of primary stimuli.
 
 This model does not handle color, binocular or parallax perception just yet.
 
