@@ -192,4 +192,6 @@ For more structured content see #link("/publications.html")[Publications].
 We publish in English and Russian, and the two versions may differ. Use the
 filter below to show one language or both.
 
+Also, the Russian version contains a lot of audio-recordings of past brain storms and AMA sessions, so it's worth checking if you can understand it.
+
 #listing("Posts", calepin.pages(), kind: "post")
