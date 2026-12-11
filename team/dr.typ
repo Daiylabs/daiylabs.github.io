@@ -13,7 +13,7 @@
   ("Email", "-", "mailto:daniil.rakhmatulin@gmail.com", "daniil.rakhmatulin@gmail.com"),
   ("Telegram", "t.me", "https://t.me/over_right", "@over_right"),
   ("LinkedIn", "linkedin.com", "https://www.linkedin.com/in/qwertukg/", "linkedin.com/in/qwertukg/"),
-  ("GitHub", "github.com", "https://github.com/username", "github.com/username"),
+  ("GitHub", "github.com", "https://github.com/qwertukg", "github.com/qwertukg"),
   ("Site", "qwertukg.com", "http://qwertukg.com", "qwertukg.com"),
 ))
 
