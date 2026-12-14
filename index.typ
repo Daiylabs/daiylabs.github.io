@@ -41,6 +41,6 @@ In the longer run our ultimate goal is to explain how the real brain works. Prev
 Among other things, this is especially important for safety and alignment
 purposes. Imagine, you need a voice assistant for your business that would answer phone calls and arrange meetings. Surely, to do that the model must be able to speak and chat fluently and absolutely should know the manners, be able to talk with the customers politely, interpret their intents and overall behave human-like.
 
-At the same, time no one would expect such an assistant to be proficient in quantum physics, neuroscience or hacking, right? Right? Yet, that's exactly what happens now. Companies spend millions of dollars training super intelligence on all human knowledge only to let other companies put it behind a reception desk. Weird.
+At the same time, no one would expect such an assistant to be proficient in quantum physics, neuroscience or hacking, right? Right? Yet, that's exactly what happens now. Companies spend millions of dollars training super intelligence on all human knowledge only to let other companies put it behind a reception desk. Weird.
 
 By using our tech we'd be able to reduce the model's knowledge to the bare minimum, keeping the important parts and blocking or physically removing everything else that is not relevant, including copyrighted material, swear words, #strike[memes], sensitive or otherwise inappropriate content.

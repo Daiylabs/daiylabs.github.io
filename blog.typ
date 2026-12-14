@@ -186,7 +186,7 @@
   description: "Everything about our research.",
 )) <website-metadata>
 
-Semi-organized and oppinionated collection of everything related to our research: work notes, news, announcements, thoughts and insights.
+Semi-organized and oppinionated collection of everything related to our research: news, announcements, work notes, thoughts and insights.
 For more structured content see #link("/publications.html")[Publications].
 
 We publish in English and Russian, and the two versions may differ. Use the
