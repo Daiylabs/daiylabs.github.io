@@ -13,7 +13,7 @@
   ("Email", "-", "mailto:shabanovd@gmail.com", "shabanovd@gmail.com"),
   ("Telegram", "t.me", "https://t.me/shabanovd", "@shabanovd"),
   ("LinkedIn", "linkedin.com", "https://www.linkedin.com/in/shabanovd/", "linkedin.com/in/shabanovd/"),
-  ("GitHub", "github.com", "https://github.com/username", "github.com/username"),
+  ("GitHub", "github.com", "https://github.com/shabanovd", "github.com/shabanovd"),
 ))
 
 Principal Systems Engineer (30+ years' experience) building low-latency, high-performance systems capable of millisecond response times on GB-scale data.
